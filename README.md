@@ -22,7 +22,7 @@ The following captures use fictional staff and sample shift data.
 <p align="center">
   <img src="docs/screenshots/shift-dashboard.jpg" alt="NIGHT Report dashboard showing the shift timeline and progress" width="31%">
   <img src="docs/screenshots/task-allocation.jpg" alt="Night Tasks matrix showing staff assignments and N/A controls" width="31%">
-  <img src="docs/screenshots/report-preview.jpg" alt="Generated shift handover with report preview and Copy Report control" width="31%">
+  
 </p>
 
 ## Use on iPhone
