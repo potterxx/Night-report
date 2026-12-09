@@ -3,12 +3,13 @@
    All data lives in localStorage on this device. */
 
 // ---------- Catalog (store lists) ----------
+const CLICK_COLLECT = 'Click & Collect';
 const CATALOG = {
   night: ['Disp ledge/Pods/Mesh','Gondolas','Mesh','Tills/Fridge','Clip Strips','Podiums','Top seller','Low levels','Batwings','Sunglasses','Catalogue Stands'],
   aisles: ['FC','Baby','Haircare','Cosmetics','Skincare','Vitamins','Fragrance','PSA','Sports & Nutrition','Parameter'],
   clean: ['Sweeping','Changing bins'],
   checks: [
-    {k:'Free Trolleys',t:'qty'},{k:'Free Cages',t:'qty'},{k:'Click & Collect',t:'status'},
+    {k:'Free Trolleys',t:'qty'},{k:'Free Cages',t:'qty'},{k:CLICK_COLLECT,t:'status'},
     {k:'Outstanding Click & Collect',t:'qty'},{k:'Catalogue Bundles',t:'qtyna'},{k:'Magazine Bundles',t:'qtyna'},
     {k:'MyPals on charge',t:'target',target:6,show:true},{k:'Perfume keys',t:'target',target:2,show:true},
     {k:'Lift Passes in dispensary',t:'target',target:2,show:false},{k:'3PL Enquiries left',t:'qty'},
@@ -32,7 +33,7 @@ const MARK = (size = 22) => `<svg class="mark" width="${size}" height="${size}" 
 // ---------- Data ----------
 const KEY = 'night.v1';
 const blankShift = (crew = CATALOG.crew.slice()) => ({ id: uid(), date: new Date().toISOString(), team: [], crew, delivery: '', remaining: null, remainingNote: '', off: '8:00pm',
-  night: {}, aisles: {}, clean: {}, notes: {}, bins: null, checks: {}, workers: {} });
+  night: {}, aisles: {}, taskNA: { night: [], aisles: [] }, clean: {}, notes: {}, bins: null, checks: {}, workers: {} });
 function uid() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36); }
 function load() {
   try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.current) return d; } catch (e) {}
@@ -59,10 +60,16 @@ const two = n => String(n).padStart(2, '0');
 const num = d => Number.isInteger(d) ? String(d) : String(+d.toFixed(2));
 const dmy = iso => { const d = new Date(iso); return `${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()}`; };
 const assigned = (g, k) => S()[g][k] || [];
+const taskNA = (shift, group, task) => shift.taskNA?.[group]?.includes(task) || false;
+const taskOpen = (shift, group, task) => !shift[group][task]?.length && !taskNA(shift, group, task);
+function setTaskNA(group, tasks) {
+  (S().taskNA ??= {})[group] = tasks;
+}
 const uniq = a => [...new Set(a)];
 const crewRosterKey = which => which === 'crew' ? 'extraCrew' : 'extraStaff';
 const crewNames = which => uniq((db[crewRosterKey(which)] || []).concat(S()[which]));
 const nameKey = name => name.trim().normalize('NFC').toLowerCase();
+const shiftCrew = shift => uniq(shift.team.concat(shift.crew));
 
 function updateCrewName(which, oldName, replacement) {
   const change = names => {
@@ -74,6 +81,10 @@ function updateCrewName(which, oldName, replacement) {
   const roster = crewRosterKey(which);
   db[roster] = change(crewNames(which));
   S()[which] = change(S()[which]);
+  if (S().clickCollectStaff === oldName && !shiftCrew(S()).includes(oldName)) {
+    if (replacement == null) delete S().clickCollectStaff;
+    else S().clickCollectStaff = replacement;
+  }
   const groups = which === 'crew' ? ['night'] : ['aisles', 'clean'];
   groups.forEach(group => {
     Object.entries(S()[group]).forEach(([task, names]) => {
@@ -88,15 +99,18 @@ function updateCrewName(which, oldName, replacement) {
 function haptic() { const l = document.getElementById('hapticLabel'); if (l) l.click(); if (navigator.vibrate) navigator.vibrate(8); }
 function toast(m) { const t = document.getElementById('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 1700); }
 
-// ---------- Report (identical format to NIGHT V4.2.5) ----------
+// ---------- Report ----------
 function report(s = S()) {
   const date = dmy(s.date), sep = '➖'.repeat(12);
   const st = x => x === 'Done' ? '✅' : (x || '');
-  const line = (g, k) => [(s[g][k] || []).join(', '), s.notes[g + '|' + k] || ''].filter(Boolean).join(' — ');
+  const line = (g, k) => taskNA(s, g, k) ? '' : [(s[g][k] || []).join(', '), s.notes[g + '|' + k] || ''].filter(Boolean).join(' — ');
   const b = s.bins;
   const bins = b == null ? '' : b === 0 ? '✅ Done' : b === 1 ? '1 bin needs to be done' : b + ' bins need to be done';
   const checks = CATALOG.checks.map(c => {
     const v = s.checks[c.k];
+    if (c.k === CLICK_COLLECT && v === 'Done' && s.clickCollectStaff) {
+      return CLICK_COLLECT + ': Done (' + s.clickCollectStaff + ')';
+    }
     const val = v == null ? '' : (c.t === 'status' ? st(v) : String(v));
     return c.k + ': ' + val + (c.show && v != null ? '/' + target(c.k) : '');
   }).join('\n');
@@ -123,12 +137,15 @@ function report(s = S()) {
 
 // ---------- Metrics ----------
 function metrics(s = S()) {
-  const cnt = (g, ks) => ks.filter(k => (s[g][k] || []).length).length;
-  const night = cnt('night', CATALOG.night), aisles = cnt('aisles', CATALOG.aisles), clean = cnt('clean', CATALOG.clean);
+  const night = CATALOG.night.filter(task => !taskOpen(s, 'night', task)).length;
+  const aisles = CATALOG.aisles.filter(task => !taskOpen(s, 'aisles', task)).length;
+  const clean = CATALOG.clean.filter(task => s.clean[task]?.length).length;
   const wk = n => Object.assign({ t: 0, fc: 0, sec: 0, bins: 0, compactor: 0, duties: [], notes: '' }, s.workers[n] || {});
   const idle = s.team.filter(n => { const w = wk(n); return !w.t && !w.fc && !w.sec && !w.bins && !w.compactor && !w.duties.length && !w.notes; }).length;
   const checks = CATALOG.checks.filter(c => s.checks[c.k] != null).length;
   const miss = [];
+  if (night < CATALOG.night.length) miss.push(['night', 'NIGHT TASKS ×' + (CATALOG.night.length - night)]);
+  if (aisles < CATALOG.aisles.length) miss.push(['aisles', 'AISLES ×' + (CATALOG.aisles.length - aisles)]);
   if (!s.delivery.trim()) miss.push(['deliveries', 'DELIVERY LIST']);
   if (!s.remaining) miss.push(['deliveries', 'STOCK STATUS']);
   if (s.bins == null) miss.push(['cleaning', 'BINS']);
@@ -149,8 +166,8 @@ function meta(id, m) {
   const s = S();
   switch (id) {
     case 'deliveries': { const l = s.delivery.split('\n').filter(x => x.trim()).length; return [l ? l + ' LINES PASTED' : 'NO LIST PASTED YET', s.remaining ? s.remaining.toUpperCase() : 'OPEN', s.remaining === 'Outstanding']; }
-    case 'night': { const left = CATALOG.night.length - m.night; return [`${m.night}/${CATALOG.night.length} ASSIGNED · OFF @ ${s.off.toUpperCase()}`, left ? left + ' OPEN' : 'DONE', false]; }
-    case 'aisles': { const left = CATALOG.aisles.length - m.aisles; return [`${m.aisles}/${CATALOG.aisles.length} FACED`, left ? left + ' OPEN' : 'DONE', false]; }
+    case 'night': { const left = CATALOG.night.length - m.night; return [`${m.night}/${CATALOG.night.length} RESOLVED · OFF @ ${s.off.toUpperCase()}`, left ? left + ' OPEN' : 'DONE', false]; }
+    case 'aisles': { const left = CATALOG.aisles.length - m.aisles; return [`${m.aisles}/${CATALOG.aisles.length} RESOLVED`, left ? left + ' OPEN' : 'DONE', false]; }
     case 'cleaning': { const b = s.bins; return [(b == null ? 'BINS NOT RECORDED' : b === 0 ? 'ALL BINS DONE' : b + ' BINS LEFT') + ` · ${m.clean}/2 DUTIES`, b > 0 ? b + ' LEFT' : b == null ? 'OPEN' : (m.clean === 2 ? 'DONE' : (2 - m.clean) + ' OPEN'), b > 0]; }
     case 'checks': { const left = CATALOG.checks.length - m.checks; return [`${m.checks}/${CATALOG.checks.length} RECORDED`, left ? left + ' OPEN' : 'DONE', false]; }
     case 'trolleys': return [`${m.totT} TROLLEYS · ${num(m.totF)}H FC · ${s.team.length} STAFF`, m.idle ? m.idle + ' IDLE' : (s.team.length ? 'DONE' : 'NO TEAM'), m.idle > 0];
@@ -189,7 +206,7 @@ function render() {
     <div class="legend"><span><i class="sw done"></i>DONE</span><span><i class="sw active"></i>ACTIVE</span><span><i class="sw open"></i>OPEN</span><span><i class="sw blocking"></i>BLOCKS REPORT</span></div>
   </section>
   <div class="stats">
-    <div class="stat cov"><div class="row"><b class="big">${two(m.done)}/${m.total}</b>${svg('check', 18, 2)}</div><div class="foot"><span>DUTIES COVERED</span><span>${pct}%</span></div></div>
+    <div class="stat cov"><div class="row"><b class="big">${two(m.done)}/${m.total}</b>${svg('check', 18, 2)}</div><div class="foot"><span>DUTIES RESOLVED</span><span>${pct}%</span></div></div>
     <button class="stat rep" data-a="sheet" data-v="report"><div class="row"><b class="big ${m.miss.length ? 'warn' : ''}">${m.miss.length || 'Ready'}</b>${svg('doc', 18, 2)}</div>
       <div class="foot"><span>${m.miss.length ? 'REPORT FIELDS OPEN' : 'REPORT READY'}</span><span>OPEN →</span></div></button>
   </div>
@@ -202,7 +219,7 @@ function render() {
       ${open ? `<div class="body">${sectionBody(id)}</div>` : ''}</div>`; }).join('')}</div>
   <footer class="foot2"><span>${MARK(14)} BOURKE ST · NIGHT ARCHIVE</span><span>${code} · V4.2.5</span></footer>
   <nav class="bar">
-    <div class="status mono xs"><span>${two(m.done)}/${m.total} COVERED</span><span class="${m.miss.length ? 'warn' : 'muted'}">${m.miss.length ? m.miss.length + ' REPORT FIELDS OPEN' : 'REPORT READY'}</span></div>
+    <div class="status mono xs"><span>${two(m.done)}/${m.total} RESOLVED</span><span class="${m.miss.length ? 'warn' : 'muted'}">${m.miss.length ? m.miss.length + ' REPORT FIELDS OPEN' : 'REPORT READY'}</span></div>
     <button class="round" data-a="copy" aria-label="Copy and share report">${svg('copy', 18)}</button>
     <button class="pill" data-a="sheet" data-v="crew">CREW</button>
     <button class="pill solid" data-a="sheet" data-v="report">REPORT<span class="badge ${m.miss.length ? '' : 'ok'}">${m.miss.length || '✓'}</span></button>
@@ -239,28 +256,46 @@ function sectionBody(id) {
   return '';
 }
 function matrix(g, rows, pool, head) {
-  if (!pool.length) return `<p class="empty">${g === 'night' ? "No night crew selected. Tap CREW to choose who's on." : "No team selected. Tap CREW to choose tonight's team."}</p>`;
-  const loads = pool.map(n => rows.filter(k => assigned(g, k).includes(n)).length), max = Math.max(0, ...loads);
-  const cols = `minmax(0,1fr) repeat(${pool.length}, 40px)`;
-  return `<div class="panel matrix ${pool.length > 6 ? 'wide' : ''}"><div class="mx" style="--cols:${cols};min-width:${pool.length > 6 ? 150 + pool.length * 40 : 0}px">
-    <div class="mrow head"><span class="mono xs muted">${head}</span>${pool.map(n => `<span class="who"><b>${esc(n.slice(0, 2).toUpperCase())}</b>${g !== 'clean' ? `<small>${esc(n.length > 6 ? n.slice(0, 5) + '.' : n)}</small>` : ''}</span>`).join('')}</div>
-    ${rows.map(k => { const a = assigned(g, k), key = g + '|' + k, note = S().notes[key];
-      return `<div class="mrow"><button class="task ${a.length ? '' : 'muted'}" data-a="${g === 'clean' ? 'noop' : 'noteRow'}" data-v="${esc(key)}">${esc(k)}${note ? '<i class="dot">•</i>' : ''}</button>
+  const shift = S(), flexible = g !== 'clean';
+  const emptyCrew = !pool.length ? `<p class="empty">${g === 'night' ? "No night crew selected. Tap CREW to choose who's on." : "No team selected. Tap CREW to choose tonight's team."}</p>` : '';
+  if (!flexible && !pool.length) return emptyCrew;
+  const loads = pool.map(n => rows.filter(k => !taskNA(shift, g, k) && assigned(g, k).includes(n)).length), max = Math.max(0, ...loads);
+  const cols = `minmax(0,1fr)${flexible ? ' 44px' : ''}${pool.length ? ` repeat(${pool.length}, 40px)` : ''}`;
+  const minWidth = flexible ? 144 + pool.length * 40 : pool.length > 6 ? 150 + pool.length * 40 : 0;
+  return `${emptyCrew}<div class="panel matrix ${flexible || pool.length > 6 ? 'wide' : ''}"><div class="mx" style="--cols:${cols};min-width:${minWidth}px">
+    <div class="mrow head"><span class="mono xs muted">${head}</span>${flexible ? '<span class="mono xs muted task-na-head">N/A</span>' : ''}${pool.map(n => `<span class="who"><b>${esc(n.slice(0, 2).toUpperCase())}</b>${flexible ? `<small>${esc(n.length > 6 ? n.slice(0, 5) + '.' : n)}</small>` : ''}</span>`).join('')}</div>
+    ${rows.map(k => { const a = assigned(g, k), key = g + '|' + k, note = shift.notes[key], skipped = taskNA(shift, g, k);
+      return `<div class="mrow${skipped ? ' task-skipped' : ''}"><button class="task ${a.length ? '' : 'muted'}" data-a="${flexible ? 'noteRow' : 'noop'}" data-v="${esc(key)}">${esc(k)}${note ? '<i class="dot">•</i>' : ''}</button>
+        ${flexible ? `<button class="mc task-na" data-a="toggleTaskNA" data-g="${g}" data-k="${esc(k)}" aria-label="N/A for ${esc(k)}" aria-pressed="${skipped}"><span>${skipped ? 'N/A' : '—'}</span></button>` : ''}
         ${pool.map(n => { const on = a.includes(n); return `<button class="mc ${on ? 'on' : ''}" data-a="assign" data-g="${g}" data-k="${esc(k)}" data-n="${esc(n)}" aria-label="${on ? 'Remove' : 'Assign'} ${esc(n)} ${on ? 'from' : 'to'} ${esc(k)}"><span>${on ? esc(n.slice(0, 2).toUpperCase()) : '+'}</span></button>`; }).join('')}</div>
         ${ui.row === key ? `<input class="note" data-in="note" data-key="${esc(key)}" placeholder="Note for ${esc(k)}" value="${esc(note || '')}">` : ''}`; }).join('')}
-    ${g !== 'clean' ? `<div class="mrow load"><span class="mono xs muted">LOAD</span>${loads.map(l => `<span class="lbar"><small class="mono">${l}</small><i style="height:${l ? Math.round(l / Math.max(1, max) * 30) + 2 : 2}px" class="${l && l === max ? 'max' : l ? 'some' : ''}"></i></span>`).join('')}</div>` : ''}
-  </div></div>${g !== 'clean' ? '<p class="hint">One tap assigns. Tap a task name to add a note. The orange bar marks whoever is carrying the most.</p>' : ''}`;
+    ${flexible && pool.length ? `<div class="mrow load"><span class="mono xs muted">LOAD</span><span></span>${loads.map(l => `<span class="lbar"><small class="mono">${l}</small><i style="height:${l ? Math.round(l / Math.max(1, max) * 30) + 2 : 2}px" class="${l && l === max ? 'max' : l ? 'some' : ''}"></i></span>`).join('')}</div>` : ''}
+  </div></div>${flexible ? `<p class="hint">Tap a name’s column to assign, or use N/A for duties you’re skipping. Tap a task name to add a note.</p>
+    <button class="outline" data-a="bulkTaskNA" data-v="${g}"${rows.some(task => taskOpen(shift, g, task)) ? '' : ' disabled'}>Mark remaining as N/A</button>` : ''}`;
 }
 function tile(c) {
-  const v = S().checks[c.k], n = typeof v === 'number' ? v : 0;
+  const s = S(), v = s.checks[c.k], n = typeof v === 'number' ? v : 0;
   let cls = '', val = '+', minus = false;
-  if (v == null) cls = 'empty';
+  if (v == null) cls = 'unrecorded';
   else if (c.t === 'status') { val = v === 'Outstanding' ? 'Out' : v; cls = v === 'Done' ? 'done' : v === 'Outstanding' ? 'out' : ''; }
   else if (c.t === 'target') { val = n + '/' + target(c.k); cls = n === target(c.k) ? 'done' : 'short'; minus = true; }
   else { val = v === 'N/A' ? 'N/A' : String(v); minus = v !== 'N/A'; }
-  return `<div class="tile ${cls}"><button class="tbody" data-a="check" data-v="${esc(c.k)}"><span class="tk">${esc(c.k)}</span><b>${val}</b></button>
+  const staffPicker = c.k === CLICK_COLLECT && v === 'Done' ? clickCollectPicker(s) : '';
+  return `<div class="tile ${cls}${c.t !== 'status' ? ' tile-count' : ''}${c.t === 'qtyna' ? ' tile-na' : ''}${staffPicker ? ' tile-attributed' : ''}"><button class="tbody" data-a="check" data-v="${esc(c.k)}"><span class="tk">${esc(c.k)}</span><b>${val}</b></button>
     ${minus ? `<button class="minus" data-a="checkMinus" data-v="${esc(c.k)}" aria-label="Decrease ${esc(c.k)}">−</button>` : ''}
-    ${c.t === 'qtyna' ? `<button class="na ${v === 'N/A' ? 'on' : ''}" data-a="checkNA" data-v="${esc(c.k)}">N/A</button>` : ''}</div>`;
+    ${c.t === 'qtyna' ? `<button class="na ${v === 'N/A' ? 'on' : ''}" data-a="checkNA" data-v="${esc(c.k)}" aria-label="N/A for ${esc(c.k)}" aria-pressed="${v === 'N/A'}">N/A</button>` : ''}
+    ${staffPicker}</div>`;
+}
+function clickCollectPicker(shift) {
+  const names = shiftCrew(shift), selected = shift.clickCollectStaff;
+  if (!names.length && !selected) return '';
+  // A person deselected from tonight's crew can still have completed the check.
+  const previous = selected && !names.includes(selected)
+    ? `<option selected disabled value="${esc(selected)}">${esc(selected)}</option>` : '';
+  return `<select class="check-staff" data-in="clickCollectStaff" aria-label="Click &amp; Collect completed by">
+    <option value="">${selected ? 'Clear attribution' : 'Completed by…'}</option>${previous}
+    ${names.map(name => `<option value="${esc(name)}"${name === selected ? ' selected' : ''}>${esc(name)}</option>`).join('')}
+  </select>`;
 }
 function trolleyCard(n) {
   const w = W(n), fcVals = [0, 0.5, 1, 1.5, 2, 3];
@@ -370,7 +405,27 @@ const A = {
   openSec(v) { ui.open = v; ui.row = null; ui.sheet = null; render(); scrollToSec(v); },
   jump(v) { A.openSec(v); },
   noteRow(v) { ui.row = ui.row === v ? null : v; render(); },
-  assign(_, el) { const { g, k, n } = el.dataset; const a = assigned(g, k); S()[g][k] = a.includes(n) ? a.filter(x => x !== n) : a.concat(n); commit(); },
+  assign(_, el) {
+    const { g, k, n } = el.dataset, a = assigned(g, k);
+    if (taskNA(S(), g, k)) setTaskNA(g, S().taskNA[g].filter(task => task !== k));
+    S()[g][k] = a.includes(n) ? a.filter(x => x !== n) : a.concat(n);
+    commitMatrix(el);
+  },
+  toggleTaskNA(_, el) {
+    const { g, k } = el.dataset, skipped = S().taskNA?.[g] || [];
+    if (skipped.includes(k)) setTaskNA(g, skipped.filter(task => task !== k));
+    else {
+      delete S()[g][k];
+      setTaskNA(g, skipped.concat(k));
+    }
+    commitMatrix(el);
+  },
+  bulkTaskNA(g) {
+    const remaining = CATALOG[g].filter(task => taskOpen(S(), g, task));
+    if (!remaining.length || !confirm(`Mark ${remaining.length} unassigned ${remaining.length === 1 ? 'duty' : 'duties'} as N/A? Existing assignments will stay in place.`)) return;
+    setTaskNA(g, (S().taskNA?.[g] || []).concat(remaining));
+    commit();
+  },
   remaining(v) { S().remaining = S().remaining === v ? null : v; commit(); },
   bins(v) { v = +v; S().bins = S().bins === v ? null : v; commit(); },
   check(k) {
@@ -378,6 +433,7 @@ const A = {
     if (c.t === 'status') { const order = [undefined, 'Done', 'Outstanding', 'N/A']; const nx = order[(order.indexOf(v ?? undefined) + 1) % order.length]; if (nx == null) delete s.checks[k]; else s.checks[k] = nx; }
     else if (c.t === 'target') s.checks[k] = v == null ? target(k) : Math.min(target(k), n + 1);
     else s.checks[k] = (v === 'N/A' ? 0 : n) + 1;
+    if (k === CLICK_COLLECT && s.checks[k] !== 'Done') delete s.clickCollectStaff;
     commit();
   },
   checkMinus(k) { const s = S(), n = s.checks[k]; if (typeof n === 'number' && n > 0) s.checks[k] = n - 1; else delete s.checks[k]; commit(); },
@@ -461,6 +517,21 @@ const A = {
   }
 };
 function commit() { save(); haptic(); render(); }
+function commitMatrix(button) {
+  const matrix = document.querySelector('.matrix.wide');
+  const offset = matrix?.scrollLeft;
+  const restoreFocus = document.activeElement === button;
+  commit();
+  const updated = document.querySelector('.matrix.wide');
+  if (!updated) return;
+  if (offset != null) updated.scrollLeft = offset;
+  if (restoreFocus) {
+    const { a, k, n } = button.dataset;
+    Array.from(updated.querySelectorAll('button[data-a]'))
+      .find(control => control.dataset.a === a && control.dataset.k === k && control.dataset.n === n)
+      ?.focus({ preventScroll: true });
+  }
+}
 function fallbackCopy(t) { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok; }
 function scrollToSec(id) { requestAnimationFrame(() => { const el = document.getElementById('sec-' + id); if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 54, behavior: 'smooth' }); }); }
 
@@ -486,6 +557,16 @@ document.addEventListener('change', e => {
     return;
   }
   if (!k) return;
+  if (k === 'clickCollectStaff') {
+    const shift = S();
+    if (shift.checks[CLICK_COLLECT] !== 'Done') return;
+    if (el.value && shiftCrew(shift).includes(el.value)) shift.clickCollectStaff = el.value;
+    else if (!el.value) delete shift.clickCollectStaff;
+    else return;
+    commit();
+    document.querySelector('.check-staff')?.focus();
+    return;
+  }
   const v = el.value.trim();
   if (k === 'customT') { const n = parseInt(v, 10); if (n >= 0) setW(el.dataset.n, w => w.t = n); commit(); return; }
   if (k === 'customF') { const n = parseFloat(v.replace(',', '.')); if (n >= 0) setW(el.dataset.n, w => w.fc = n); commit(); return; }
