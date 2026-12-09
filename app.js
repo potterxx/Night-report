@@ -1,0 +1,439 @@
+'use strict';
+/* NIGHT — Bourke Street night shift PWA (C2 Mission Control design).
+   All data lives in localStorage on this device. */
+
+// ---------- Catalog (store lists) ----------
+const CATALOG = {
+  night: ['Disp ledge/Pods/Mesh','Gondolas','Mesh','Tills/Fridge','Clip Strips','Podiums','Top seller','Low levels','Batwings','Sunglasses','Catalogue Stands'],
+  aisles: ['FC','Baby','Haircare','Cosmetics','Skincare','Vitamins','Fragrance','PSA','Sports & Nutrition','Parameter'],
+  clean: ['Sweeping','Changing bins'],
+  checks: [
+    {k:'Free Trolleys',t:'qty'},{k:'Free Cages',t:'qty'},{k:'Click & Collect',t:'status'},
+    {k:'Outstanding Click & Collect',t:'qty'},{k:'Catalogue Bundles',t:'qtyna'},{k:'Magazine Bundles',t:'qtyna'},
+    {k:'MyPals on charge',t:'target',target:6,show:true},{k:'Perfume keys',t:'target',target:2,show:true},
+    {k:'Lift Passes in dispensary',t:'target',target:2,show:false},{k:'3PL Enquiries left',t:'qty'},
+    {k:'A Frame Signs',t:'status'},{k:'Sunglasses & Baskets inside',t:'status'}
+  ],
+  duties: ['3PL','Fragrance','Filling fragrance','Scan & print tickets','Click & Collect','Stock sorting','Off Locations'],
+  shifts: ['1-9pm','2-9pm','3-9pm','4-9pm','5-9pm'],
+  staff: [],
+  crew: []
+};
+const SECTIONS = [['deliveries','Deliveries'],['night','Night tasks'],['aisles','Aisles faced'],['cleaning','Cleaning'],['checks','General checks'],['trolleys','Trolley allocation']];
+const PHASES = [['night','Night','moon'],['aisles','Aisles','grid'],['cleaning','Clean','bin'],['trolleys','Trolley','cart'],['deliveries','Deliv.','box'],['checks','Checks','tick'],['report','Report','doc']];
+const ICON = {
+  moon:'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z', grid:'M4 4h16v16H4zM9.5 4v16M14.5 4v16', bin:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
+  cart:'M2 3h3l2.5 12.5h11L21 7H6.2M9 20.5h.5M17 20.5h.5', box:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10', tick:'M4 12.5l5 5L20 6.5',
+  doc:'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h4', copy:'M8 8h12v12H8zM16 8V4H4v12h4', close:'M6 6l12 12M18 6L6 18', share:'M12 15V3M8 7l4-4 4 4M5 12v8h14v-8', arrow:'M5 12h14M13 6l6 6-6 6', check:'M8 12.5l3 3 5-6'
+};
+const svg = (name, size = 16, sw = 1.8) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[name]}"/></svg>`;
+const MARK = (size = 22) => `<svg class="mark" width="${size}" height="${size}" viewBox="0 0 24 24" aria-label="NIGHT"><path d="M12 1.8l8.8 5.1v10.2L12 22.2l-8.8-5.1V6.9z" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M14.6 7.2a5.2 5.2 0 1 0 0 9.6 4.2 4.2 0 0 1 0-9.6z" fill="var(--orange)"/></svg>`;
+
+// ---------- Data ----------
+const KEY = 'night.v1';
+const blankShift = (crew = CATALOG.crew.slice()) => ({ id: uid(), date: new Date().toISOString(), team: [], crew, delivery: '', remaining: null, remainingNote: '', off: '8:00pm',
+  night: {}, aisles: {}, clean: {}, notes: {}, bins: null, checks: {}, workers: {} });
+function uid() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36); }
+function load() {
+  try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.current) return d; } catch (e) {}
+  return { current: blankShift(), history: [], appearance: 'auto', extraStaff: [], extraCrew: [], targets: { 'MyPals on charge': 6, 'Perfume keys': 2, 'Lift Passes in dispensary': 2 } };
+}
+let db = load();
+let saveTimer;
+function save() { clearTimeout(saveTimer); saveTimer = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} }, 250); }
+document.addEventListener('visibilitychange', () => { if (document.hidden) localStorage.setItem(KEY, JSON.stringify(db)); });
+const S = () => db.current;
+const W = n => Object.assign({ shift: '3-9pm', t: 0, fc: 0, sec: 0, bins: 0, compactor: 0, duties: [], notes: '' }, S().workers[n] || {});
+const setW = (n, f) => { const w = W(n); f(w); S().workers[n] = w; };
+const target = k => (db.targets && db.targets[k] != null) ? db.targets[k] : (CATALOG.checks.find(c => c.k === k) || {}).target;
+
+// ---------- UI state ----------
+const ui = { open: null, row: null, sheet: null, who: null };
+
+// ---------- Helpers ----------
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const two = n => String(n).padStart(2, '0');
+const num = d => Number.isInteger(d) ? String(d) : String(+d.toFixed(2));
+const dmy = iso => { const d = new Date(iso); return `${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()}`; };
+const assigned = (g, k) => S()[g][k] || [];
+const uniq = a => [...new Set(a)];
+function haptic() { const l = document.getElementById('hapticLabel'); if (l) l.click(); if (navigator.vibrate) navigator.vibrate(8); }
+function toast(m) { const t = document.getElementById('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 1700); }
+
+// ---------- Report (identical format to NIGHT V4.2.5) ----------
+function report(s = S()) {
+  const date = dmy(s.date), sep = '➖'.repeat(12);
+  const st = x => x === 'Done' ? '✅' : (x || '');
+  const line = (g, k) => [(s[g][k] || []).join(', '), s.notes[g + '|' + k] || ''].filter(Boolean).join(' — ');
+  const b = s.bins;
+  const bins = b == null ? '' : b === 0 ? '✅ Done' : b === 1 ? '1 bin needs to be done' : b + ' bins need to be done';
+  const checks = CATALOG.checks.map(c => {
+    const v = s.checks[c.k];
+    const val = v == null ? '' : (c.t === 'status' ? st(v) : String(v));
+    return c.k + ': ' + val + (c.show && v != null ? '/' + target(c.k) : '');
+  }).join('\n');
+  const tro = s.team.map(n => {
+    const w = Object.assign({ shift: '3-9pm', t: 0, fc: 0, sec: 0, bins: 0, compactor: 0, duties: [], notes: '' }, s.workers[n] || {});
+    return '•' + n + ' (' + w.shift + ')\n' + [
+      w.t ? w.t + ' ' + (w.t === 1 ? 'trolley' : 'trolleys') : '',
+      w.fc ? num(w.fc) + ' hrs FC' : '',
+      w.sec ? w.sec + ' minutes security cover' : '',
+      w.bins ? w.bins + ' bin ' + (w.bins === 1 ? 'run' : 'runs') : '',
+      w.compactor ? w.compactor + ' compactor ' + (w.compactor === 1 ? 'run' : 'runs') : ''
+    ].concat(w.duties, [w.notes]).filter(Boolean).join('\n');
+  }).join('\n\n');
+  return [
+    '😴 Bourke Street Night Report 🌃 —' + date,
+    '🚚 DELIVERIES:\n\n' + s.delivery + '\n\n📦Remaining Stocks: ' + st(s.remaining) + ' ' + (s.remainingNote || ''),
+    '✨ 📋NIGHT TASKS:\n•Off Locations (Fill & Face) @ ' + s.off + '\n' + CATALOG.night.map(k => '•' + k + ': ' + line('night', k)).join('\n'),
+    '🪟AISLES FACED:\n' + CATALOG.aisles.map(k => '•' + k + ': ' + line('aisles', k)).join('\n'),
+    '🧹CLEANING:\nBin Run: ' + bins + '\n' + CATALOG.clean.map(k => k + ': ' + (s.clean[k] || []).join(', ')).join('\n'),
+    '📋GENERAL CHECKS:\n' + checks,
+    '🛷TROLLEY ALLOCATION (' + date + ')\n\n' + tro
+  ].join('\n' + sep + '\n');
+}
+
+// ---------- Metrics ----------
+function metrics(s = S()) {
+  const cnt = (g, ks) => ks.filter(k => (s[g][k] || []).length).length;
+  const night = cnt('night', CATALOG.night), aisles = cnt('aisles', CATALOG.aisles), clean = cnt('clean', CATALOG.clean);
+  const wk = n => Object.assign({ t: 0, fc: 0, sec: 0, bins: 0, compactor: 0, duties: [], notes: '' }, s.workers[n] || {});
+  const idle = s.team.filter(n => { const w = wk(n); return !w.t && !w.fc && !w.sec && !w.bins && !w.compactor && !w.duties.length && !w.notes; }).length;
+  const checks = CATALOG.checks.filter(c => s.checks[c.k] != null).length;
+  const miss = [];
+  if (!s.delivery.trim()) miss.push(['deliveries', 'DELIVERY LIST']);
+  if (!s.remaining) miss.push(['deliveries', 'STOCK STATUS']);
+  if (s.bins == null) miss.push(['cleaning', 'BINS']);
+  if (checks < CATALOG.checks.length) miss.push(['checks', 'CHECKS ×' + (CATALOG.checks.length - checks)]);
+  if (idle) miss.push(['trolleys', 'IDLE STAFF ×' + idle]);
+  const totT = s.team.reduce((a, n) => a + wk(n).t, 0), totF = s.team.reduce((a, n) => a + wk(n).fc, 0);
+  const cleanSteps = (s.bins != null ? 1 : 0) + clean;
+  const delivStarted = !!(s.delivery.trim() || s.remaining), delivDone = !!(s.delivery.trim() && s.remaining);
+  const tri = (d, p) => d ? 'done' : p ? 'active' : 'open';
+  const state = {
+    night: tri(night === CATALOG.night.length, night > 0), aisles: tri(aisles === CATALOG.aisles.length, aisles > 0),
+    cleaning: tri(cleanSteps === 3, cleanSteps > 0), trolleys: tri(s.team.length > 0 && idle === 0, s.team.some(n => wk(n).t > 0)),
+    deliveries: tri(delivDone, delivStarted), checks: tri(checks === CATALOG.checks.length, checks > 0), report: miss.length ? 'blocking' : 'done'
+  };
+  return { night, aisles, clean, done: night + aisles + clean, total: CATALOG.night.length + CATALOG.aisles.length + CATALOG.clean.length, checks, idle, miss, totT, totF, state };
+}
+function meta(id, m) {
+  const s = S();
+  switch (id) {
+    case 'deliveries': { const l = s.delivery.split('\n').filter(x => x.trim()).length; return [l ? l + ' LINES PASTED' : 'NO LIST PASTED YET', s.remaining ? s.remaining.toUpperCase() : 'OPEN', s.remaining === 'Outstanding']; }
+    case 'night': { const left = CATALOG.night.length - m.night; return [`${m.night}/${CATALOG.night.length} ASSIGNED · OFF @ ${s.off.toUpperCase()}`, left ? left + ' OPEN' : 'DONE', false]; }
+    case 'aisles': { const left = CATALOG.aisles.length - m.aisles; return [`${m.aisles}/${CATALOG.aisles.length} FACED`, left ? left + ' OPEN' : 'DONE', false]; }
+    case 'cleaning': { const b = s.bins; return [(b == null ? 'BINS NOT RECORDED' : b === 0 ? 'ALL BINS DONE' : b + ' BINS LEFT') + ` · ${m.clean}/2 DUTIES`, b > 0 ? b + ' LEFT' : b == null ? 'OPEN' : (m.clean === 2 ? 'DONE' : (2 - m.clean) + ' OPEN'), b > 0]; }
+    case 'checks': { const left = CATALOG.checks.length - m.checks; return [`${m.checks}/${CATALOG.checks.length} RECORDED`, left ? left + ' OPEN' : 'DONE', false]; }
+    case 'trolleys': return [`${m.totT} TROLLEYS · ${num(m.totF)}H FC · ${s.team.length} STAFF`, m.idle ? m.idle + ' IDLE' : (s.team.length ? 'DONE' : 'NO TEAM'), m.idle > 0];
+  }
+}
+
+// ---------- Render: home ----------
+function render() {
+  const s = S(), m = metrics(), d = new Date(s.date);
+  const code = 'BKS-N' + String(d.getFullYear()).slice(2) + two(d.getMonth() + 1) + two(d.getDate());
+  const dateCode = d.toLocaleDateString('en-AU', { weekday: 'short' }).toUpperCase() + ' ' + two(d.getDate()) + '.' + two(d.getMonth() + 1) + '.' + d.getFullYear();
+  const month = d.toLocaleDateString('en-AU', { month: 'long' }).toUpperCase();
+  const onShift = uniq(s.team.concat(s.crew)).length;
+  const pct = Math.round(m.done / m.total * 100);
+  document.getElementById('app').innerHTML = `
+  <header class="top">
+    <div class="topbar">${MARK()}<span class="vbar"></span><span class="word">NIGHT</span><span class="grow"></span>
+      <span class="mono muted">${dateCode}</span>
+      <button class="iconbtn menu" data-a="sheet" data-v="menu" aria-label="Menu"><span></span><span></span></button></div>
+    <div class="rule sage"></div>
+    <div class="hero">
+      <span class="giant" aria-hidden="true">${two(d.getDate())}</span>
+      <div class="hero-r"><span class="tag">NIGHT HUB</span><h1>Bourke St</h1><span class="mono muted">NIGHT SHIFT · ${month}</span></div>
+    </div>
+    <div class="rule thick"></div>
+    <div class="codeline"><div><span class="mono xs muted">SHIFT CODE</span><b class="mono">${code}</b></div>
+      <div class="barcode" aria-hidden="true">${barcode(code)}</div>
+      <div class="r"><span class="mono xs muted">ON SHIFT</span><b class="mono">${two(onShift)}</b></div></div>
+  </header>
+  <section class="panel timeline" aria-label="Shift timeline">
+    <div class="phases"><div class="ph p1"><span>Phase 1 · Floor allocation</span><i></i></div><div class="ph p2"><span>Phase 2 · Close-out</span><i></i></div></div>
+    <div class="blocks">${PHASES.map(([id, label, ic], i) => { const st = m.state[id];
+      return `<button class="blk ${st}" data-a="${id === 'report' ? 'sheet' : 'openSec'}" data-v="${id === 'report' ? 'report' : id}" aria-label="${label}, ${st}">
+        <span class="face"><span class="row"><span>${two(i + 1)}</span>${st === 'done' ? '<span>✓</span>' : ''}</span>${svg(ICON[ic] ? ic : 'doc', 14, 2)}</span>
+        <span class="lbl">${label}</span></button>`; }).join('')}</div>
+    <div class="legend"><span><i class="sw done"></i>DONE</span><span><i class="sw active"></i>ACTIVE</span><span><i class="sw open"></i>OPEN</span><span><i class="sw blocking"></i>BLOCKS REPORT</span></div>
+  </section>
+  <div class="stats">
+    <div class="stat cov"><div class="row"><b class="big">${two(m.done)}/${m.total}</b>${svg('check', 18, 2)}</div><div class="foot"><span>DUTIES COVERED</span><span>${pct}%</span></div></div>
+    <button class="stat rep" data-a="sheet" data-v="report"><div class="row"><b class="big ${m.miss.length ? 'warn' : ''}">${m.miss.length || 'Ready'}</b>${svg('doc', 18, 2)}</div>
+      <div class="foot"><span>${m.miss.length ? 'REPORT FIELDS OPEN' : 'REPORT READY'}</span><span>OPEN →</span></div></button>
+  </div>
+  <div class="rulelabel"><span>Shift log</span><i></i><span class="mono xs muted">6 SECTIONS · ${SECTIONS.filter(([id]) => m.state[id] === 'done').length} DONE</span></div>
+  <div class="log">${SECTIONS.map(([id, title]) => { const [line, tag, warn] = meta(id, m), open = ui.open === id, done = m.state[id] === 'done';
+    return `<div class="sec" id="sec-${id}">
+      <button class="secrow ${open ? 'open' : ''}" data-a="toggleSec" data-v="${id}" aria-expanded="${open}">
+        <span class="t"><b>${title}</b><span class="mono xs">${esc(line)}</span></span>
+        <span class="chip ${done ? 'done' : warn ? 'warn' : ''}">${tag}</span><span class="arr">${svg('arrow', 18, 2)}</span></button>
+      ${open ? `<div class="body">${sectionBody(id)}</div>` : ''}</div>`; }).join('')}</div>
+  <footer class="foot2"><span>${MARK(14)} BOURKE ST · NIGHT ARCHIVE</span><span>${code} · V4.2.5</span></footer>
+  <nav class="bar">
+    <div class="status mono xs"><span>${two(m.done)}/${m.total} COVERED</span><span class="${m.miss.length ? 'warn' : 'muted'}">${m.miss.length ? m.miss.length + ' REPORT FIELDS OPEN' : 'REPORT READY'}</span></div>
+    <button class="round" data-a="copy" aria-label="Copy and share report">${svg('copy', 18)}</button>
+    <button class="pill" data-a="sheet" data-v="crew">CREW</button>
+    <button class="pill solid" data-a="sheet" data-v="report">REPORT<span class="badge ${m.miss.length ? '' : 'ok'}">${m.miss.length || '✓'}</span></button>
+  </nav>`;
+  applyTheme();
+  renderLayer();
+}
+function barcode(code) {
+  return [...(code + 'NIGHT')].flatMap(ch => { const v = ch.charCodeAt(0); return [[1 + v % 3, 1 + (v >> 2) % 2], [1 + (v >> 3) % 2, 2 + v % 2]]; })
+    .map(([w, g]) => `<i style="width:${w}px;margin-right:${g}px"></i>`).join('');
+}
+
+// ---------- Section bodies ----------
+function sectionBody(id) {
+  const s = S();
+  if (id === 'deliveries') return `
+    <span class="mono xs muted">DELIVERY LIST</span>
+    <textarea data-in="delivery" placeholder="Paste tonight's delivery list" rows="5">${esc(s.delivery)}</textarea>
+    <span class="mono xs muted">REMAINING STOCK</span>
+    <div class="scale c3">${['Pending', 'Done', 'Outstanding'].map(o => `<button class="cell ${s.remaining === o ? (o === 'Done' ? 'zero' : 'on') : ''}" data-a="remaining" data-v="${o}">${o.toUpperCase()}</button>`).join('')}</div>
+    <input data-in="remainingNote" placeholder="Stock note" value="${esc(s.remainingNote)}">`;
+  if (id === 'night') return `
+    <div class="offrow"><label for="off">Off Locations, fill &amp; face</label><input id="off" class="mono" data-in="off" value="${esc(s.off)}"></div>
+    ${matrix('night', CATALOG.night, s.crew, 'TASK')}`;
+  if (id === 'aisles') return matrix('aisles', CATALOG.aisles, s.team, 'AISLE');
+  if (id === 'cleaning') { const b = s.bins; return `
+    <div class="binhead"><b class="bigbin ${b > 0 ? 'warn' : ''}">${b == null ? '—' : two(b)}</b><span><b>${b == null ? 'Not recorded yet' : b === 0 ? 'All bins done' : (b === 1 ? '1 bin' : b + ' bins') + ' still to run'}</b><span class="mono xs muted">BIN RUN</span></span></div>
+    <div class="scale c7">${['DONE', 1, 2, 3, 4, 5, 6].map((v, i) => `<button class="cell ${b === i ? (i ? 'on' : 'zero') : ''}" data-a="bins" data-v="${i}">${v}</button>`).join('')}</div>
+    ${matrix('clean', CATALOG.clean, s.team, 'DUTY')}`; }
+  if (id === 'checks') return `<div class="tiles">${CATALOG.checks.map(tile).join('')}</div>
+    <p class="hint">Tap to count up. Equipment fills to its target on the first tap. Status tiles cycle Done, Out, N/A. Open corners with a + mean not recorded yet.</p>`;
+  if (id === 'trolleys') return s.team.length ? s.team.map(trolleyCard).join('') + `<p class="hint">Tap a value to set it. The last cell takes any number. Tap the shift to cycle it; ••• opens shift, security, bin and compactor runs, duties and notes.</p>`
+    : `<p class="empty">No team selected. Tap CREW to choose tonight's team.</p>`;
+  return '';
+}
+function matrix(g, rows, pool, head) {
+  if (!pool.length) return `<p class="empty">${g === 'night' ? "No night crew selected. Tap CREW to choose who's on." : "No team selected. Tap CREW to choose tonight's team."}</p>`;
+  const loads = pool.map(n => rows.filter(k => assigned(g, k).includes(n)).length), max = Math.max(0, ...loads);
+  const cols = `minmax(0,1fr) repeat(${pool.length}, 40px)`;
+  return `<div class="panel matrix ${pool.length > 6 ? 'wide' : ''}"><div class="mx" style="--cols:${cols};min-width:${pool.length > 6 ? 150 + pool.length * 40 : 0}px">
+    <div class="mrow head"><span class="mono xs muted">${head}</span>${pool.map(n => `<span class="who"><b>${esc(n.slice(0, 2).toUpperCase())}</b>${g !== 'clean' ? `<small>${esc(n.length > 6 ? n.slice(0, 5) + '.' : n)}</small>` : ''}</span>`).join('')}</div>
+    ${rows.map(k => { const a = assigned(g, k), key = g + '|' + k, note = S().notes[key];
+      return `<div class="mrow"><button class="task ${a.length ? '' : 'muted'}" data-a="${g === 'clean' ? 'noop' : 'noteRow'}" data-v="${esc(key)}">${esc(k)}${note ? '<i class="dot">•</i>' : ''}</button>
+        ${pool.map(n => { const on = a.includes(n); return `<button class="mc ${on ? 'on' : ''}" data-a="assign" data-g="${g}" data-k="${esc(k)}" data-n="${esc(n)}" aria-label="${on ? 'Remove' : 'Assign'} ${esc(n)} ${on ? 'from' : 'to'} ${esc(k)}"><span>${on ? esc(n.slice(0, 2).toUpperCase()) : '+'}</span></button>`; }).join('')}</div>
+        ${ui.row === key ? `<input class="note" data-in="note" data-key="${esc(key)}" placeholder="Note for ${esc(k)}" value="${esc(note || '')}">` : ''}`; }).join('')}
+    ${g !== 'clean' ? `<div class="mrow load"><span class="mono xs muted">LOAD</span>${loads.map(l => `<span class="lbar"><small class="mono">${l}</small><i style="height:${l ? Math.round(l / Math.max(1, max) * 30) + 2 : 2}px" class="${l && l === max ? 'max' : l ? 'some' : ''}"></i></span>`).join('')}</div>` : ''}
+  </div></div>${g !== 'clean' ? '<p class="hint">One tap assigns. Tap a task name to add a note. The orange bar marks whoever is carrying the most.</p>' : ''}`;
+}
+function tile(c) {
+  const v = S().checks[c.k], n = typeof v === 'number' ? v : 0;
+  let cls = '', val = '+', minus = false;
+  if (v == null) cls = 'empty';
+  else if (c.t === 'status') { val = v === 'Outstanding' ? 'Out' : v; cls = v === 'Done' ? 'done' : v === 'Outstanding' ? 'out' : ''; }
+  else if (c.t === 'target') { val = n + '/' + target(c.k); cls = n === target(c.k) ? 'done' : 'short'; minus = true; }
+  else { val = v === 'N/A' ? 'N/A' : String(v); minus = v !== 'N/A'; }
+  return `<div class="tile ${cls}"><button class="tbody" data-a="check" data-v="${esc(c.k)}"><span class="tk">${esc(c.k)}</span><b>${val}</b></button>
+    ${minus ? `<button class="minus" data-a="checkMinus" data-v="${esc(c.k)}" aria-label="Decrease ${esc(c.k)}">−</button>` : ''}
+    ${c.t === 'qtyna' ? `<button class="na ${v === 'N/A' ? 'on' : ''}" data-a="checkNA" data-v="${esc(c.k)}">N/A</button>` : ''}</div>`;
+}
+function trolleyCard(n) {
+  const w = W(n), fcVals = [0, 0.5, 1, 1.5, 2, 3];
+  const extras = [w.sec ? 'SEC ' + w.sec + 'M' : '', w.bins ? 'BIN ×' + w.bins : '', w.compactor ? 'COMP ×' + w.compactor : '', w.duties.join(' · ').toUpperCase(), w.notes ? 'NOTE' : ''].filter(Boolean).join(' · ') || 'NO EXTRAS';
+  const tCustom = w.t > 5, fCustom = !fcVals.includes(w.fc);
+  return `<div class="panel card"><div class="cardhead"><span class="who2"><b>${esc(n)}</b><span class="mono xs muted">${esc(extras)}</span></span>
+    <button class="outline mono" data-a="cycleShift" data-v="${esc(n)}">${esc(w.shift.toUpperCase())}</button>
+    <button class="outline sq" data-a="extras" data-v="${esc(n)}" aria-label="More for ${esc(n)}">•••</button></div>
+    <div class="scale c7 lab"><span class="mono xs muted">TR</span>${[0, 1, 2, 3, 4, 5].map(v => `<button class="cell ${w.t === v ? (v ? 'on' : 'zero') : ''}" data-a="setT" data-n="${esc(n)}" data-v="${v}">${v}</button>`).join('')}
+      <input class="cell custom ${tCustom ? 'on' : ''}" inputmode="numeric" placeholder="…" data-in="customT" data-n="${esc(n)}" value="${tCustom ? w.t : ''}" aria-label="Custom trolleys"></div>
+    <div class="scale c7 lab"><span class="mono xs muted">FC</span>${fcVals.map(v => `<button class="cell ${w.fc === v ? (v ? 'on' : 'zero') : ''}" data-a="setF" data-n="${esc(n)}" data-v="${v}">${v === 0.5 ? '.5' : v}</button>`).join('')}
+      <input class="cell custom ${fCustom ? 'on' : ''}" inputmode="decimal" placeholder="…" data-in="customF" data-n="${esc(n)}" value="${fCustom ? num(w.fc) : ''}" aria-label="Custom FC hours"></div></div>`;
+}
+
+// ---------- Layer: sheets ----------
+function renderLayer() {
+  const L = document.getElementById('layer'), s = S(), m = metrics();
+  if (!ui.sheet) { L.innerHTML = ''; L.className = ''; return; }
+  let html = '';
+  if (ui.sheet === 'report') {
+    const d = new Date(s.date);
+    html = `<div class="full sheetbg"><div class="shead"><span class="mono">NIGHT REPORT · ${two(d.getDate())}.${two(d.getMonth() + 1)}.${d.getFullYear()}</span><button class="iconbtn sqb" data-a="close" aria-label="Close">${svg('close', 16, 2)}</button></div>
+      <div class="rule sage"></div>
+      <div class="hero small"><span class="giant ${m.miss.length ? 'warn' : ''}" aria-hidden="true">${m.miss.length ? two(m.miss.length) : 'OK'}</span>
+        <div class="hero-r"><h1>Report</h1><b class="${m.miss.length ? 'warn' : ''}">${m.miss.length ? m.miss.length + (m.miss.length === 1 ? ' field' : ' fields') + ' still empty' : 'Ready to send'}</b></div></div>
+      <div class="rule thick"></div>
+      ${m.miss.length ? `<div class="tags">${m.miss.map(([sec, lbl]) => `<button class="mtag" data-a="jump" data-v="${sec}"><i></i>${lbl} →</button>`).join('')}</div>` : ''}
+      <div class="reptext"><pre>${esc(report())}</pre></div>
+      <button class="primary" data-a="copy">Copy Report ${svg('share', 18, 2)}</button></div>`;
+  } else if (ui.sheet === 'menu') {
+    html = `<div class="full menu"><div class="shead"><span class="mono">NIGHT · INDEX</span><button class="iconbtn sqb" data-a="close" aria-label="Close menu">${svg('close', 16, 2)}</button></div><div class="rule ink"></div>
+      <div class="mlist">${[['01', 'Tonight', 'close'], ['02', 'Crew', 'crew'], ['03', 'Report', 'report'], ['04', 'History', 'history'], ['05', 'Settings', 'settings']].map(([n, l, v], i) =>
+        `<button data-a="${v === 'close' ? 'close' : 'sheet'}" data-v="${v}"><small class="mono">${n}</small><b>${l}</b>${i === 0 ? '<i></i>' : ''}</button>`).join('')}</div>
+      <div class="appear"><span class="mono xs">APPEARANCE</span><div class="seg">${['auto', 'graphite', 'sage'].map(a => `<button class="${db.appearance === a ? 'on' : ''}" data-a="appearance" data-v="${a}">${a.toUpperCase()}</button>`).join('')}</div></div>
+      <div class="wordmark" aria-hidden="true"><span>NIGHT</span></div></div>`;
+  } else if (ui.sheet === 'crew') {
+    const staff = uniq(CATALOG.staff.concat(db.extraStaff || [], s.team)), crew = uniq(CATALOG.crew.concat(db.extraCrew || [], s.crew));
+    html = sheet(`<div class="sh-title"><h2>Crew <span class="warn">${two(uniq(s.team.concat(s.crew)).length)}</span></h2><button class="donebtn" data-a="close">DONE</button></div>
+      <div class="rulelabel"><span>Evening team</span><i></i><span class="mono xs muted">AISLES · CLEANING · TROLLEYS</span></div>
+      <div class="chips">${staff.map(n => `<button class="chip2 ${s.team.includes(n) ? 'on' : ''}" data-a="toggleTeam" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div>
+      <div class="addrow"><input id="addTeam" placeholder="Add a name" enterkeyhint="done"><button class="outline" data-a="addName" data-v="team">ADD</button></div>
+      <div class="rulelabel"><span>Night crew</span><i></i><span class="mono xs muted">NIGHT TASKS</span></div>
+      <div class="chips">${crew.map(n => `<button class="chip2 ${s.crew.includes(n) ? 'on' : ''}" data-a="toggleCrew" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div>
+      <div class="addrow"><input id="addCrew" placeholder="Add a name" enterkeyhint="done"><button class="outline" data-a="addName" data-v="crew">ADD</button></div>`);
+  } else if (ui.sheet === 'extras' && ui.who) {
+    const n = ui.who, w = W(n), shCustom = !CATALOG.shifts.includes(w.shift);
+    html = sheet(`<div class="sh-title"><div><span class="mono xs muted">TROLLEY EXTRAS</span><h2>${esc(n)}</h2></div><button class="donebtn" data-a="close">DONE</button></div>
+      <span class="mono xs muted">SHIFT</span>
+      <div class="scale c6">${CATALOG.shifts.map(x => `<button class="cell ${w.shift === x ? 'on' : ''}" data-a="xShift" data-v="${x}">${x.replace('-9pm', 'PM')}</button>`).join('')}
+        <input class="cell custom ${shCustom ? 'on' : ''}" placeholder="OTHER" data-in="customShift" value="${shCustom ? esc(w.shift) : ''}" autocapitalize="off" aria-label="Custom shift"></div>
+      <span class="mono xs muted">SECURITY COVER · MIN</span>
+      <div class="scale c5">${[0, 15, 30, 45, 60].map(v => `<button class="cell ${w.sec === v ? (v ? 'on' : 'zero') : ''}" data-a="xSec" data-v="${v}">${v || 'OFF'}</button>`).join('')}</div>
+      <span class="mono xs muted">BIN RUNS</span>
+      <div class="scale c5">${[0, 1, 2, 3, 4].map(v => `<button class="cell ${w.bins === v ? (v ? 'on' : 'zero') : ''}" data-a="xBins" data-v="${v}">${v || 'NONE'}</button>`).join('')}</div>
+      <span class="mono xs muted">COMPACTOR RUNS</span>
+      <div class="scale c4">${[0, 1, 2, 3].map(v => `<button class="cell ${w.compactor === v ? (v ? 'on' : 'zero') : ''}" data-a="xComp" data-v="${v}">${v || 'NONE'}</button>`).join('')}</div>
+      <span class="mono xs muted">ALSO RESPONSIBLE FOR</span>
+      <div class="chips">${CATALOG.duties.map(dd => `<button class="chip2 ${w.duties.includes(dd) ? 'on' : ''}" data-a="xDuty" data-v="${esc(dd)}">${esc(dd)}</button>`).join('')}</div>
+      <span class="mono xs muted">CUSTOM NOTE</span>
+      <input data-in="workerNote" placeholder="Anything else for the report" value="${esc(w.notes)}">`);
+  } else if (ui.sheet === 'history') {
+    html = sheet(`<div class="sh-title"><h2>History</h2><button class="outline" data-a="newShift">+ NEW SHIFT</button></div>
+      <div class="rulelabel"><span>Saved shifts</span><i></i><span class="mono xs muted">${db.history.length} ON THIS IPHONE</span></div>
+      ${db.history.length ? db.history.map((h, i) => { const hm = metrics(h), d = new Date(h.date);
+        return `<div class="hist"><div class="row"><b class="mono">${d.toLocaleDateString('en-AU', { weekday: 'short' }).toUpperCase()} ${two(d.getDate())}.${two(d.getMonth() + 1)}.${d.getFullYear()}</b>
+          <span class="chip ${hm.miss.length ? 'warn' : 'done'}">${hm.miss.length ? hm.miss.length + ' OPEN' : 'COMPLETE'}</span></div>
+          <span class="muted small">${hm.done}/${hm.total} duties · ${hm.checks}/12 checks · ${hm.totT} trolleys · ${h.team.length} staff</span>
+          <div class="row gap"><button class="outline" data-a="openHist" data-v="${i}">OPEN</button><button class="outline" data-a="dupHist" data-v="${i}">DUPLICATE TEAM</button><button class="outline del" data-a="delHist" data-v="${i}">DELETE</button></div></div>`; }).join('')
+        : '<p class="empty">No saved shifts yet. Starting a new shift saves tonight here first.</p>'}`);
+  } else if (ui.sheet === 'settings') {
+    html = sheet(`<div class="sh-title"><h2>Settings</h2><button class="donebtn" data-a="close">DONE</button></div>
+      <div class="rulelabel"><span>Appearance</span><i></i></div>
+      <div class="scale c3">${['auto', 'graphite', 'sage'].map(a => `<button class="cell ${db.appearance === a ? 'on' : ''}" data-a="appearance" data-v="${a}">${a.toUpperCase()}</button>`).join('')}</div>
+      <div class="rulelabel"><span>Equipment targets</span><i></i></div>
+      ${['MyPals on charge', 'Perfume keys', 'Lift Passes in dispensary'].map(k => `<div class="setrow"><span>${k}</span><span class="stepper"><button data-a="tgt" data-k="${k}" data-v="-1">−</button><b class="mono">${target(k)}</b><button data-a="tgt" data-k="${k}" data-v="1">+</button></span></div>`).join('')}
+      <div class="rulelabel"><span>Backup</span><i></i></div>
+      <p class="muted small">Everything is saved on this iPhone. Export a backup file to keep a copy in Files, or restore one.</p>
+      <div class="row gap"><button class="outline" data-a="export">EXPORT BACKUP</button><label class="outline">RESTORE<input type="file" accept="application/json" id="restore" hidden></label></div>
+      <div class="rulelabel"><span>Report</span><i></i><span class="mono xs muted">FORMAT V4.2.5</span></div>`);
+  }
+  L.className = 'on';
+  L.innerHTML = html;
+}
+const sheet = inner => `<div class="scrim" data-a="close"></div><div class="sheet"><span class="grab"></span>${inner}</div>`;
+
+// ---------- Actions ----------
+const A = {
+  noop() {},
+  sheet(v) { ui.sheet = v; render(); },
+  close() { ui.sheet = null; ui.who = null; render(); },
+  toggleSec(v) { ui.open = ui.open === v ? null : v; ui.row = null; render(); if (ui.open) scrollToSec(v); },
+  openSec(v) { ui.open = v; ui.row = null; ui.sheet = null; render(); scrollToSec(v); },
+  jump(v) { A.openSec(v); },
+  noteRow(v) { ui.row = ui.row === v ? null : v; render(); },
+  assign(_, el) { const { g, k, n } = el.dataset; const a = assigned(g, k); S()[g][k] = a.includes(n) ? a.filter(x => x !== n) : a.concat(n); commit(); },
+  remaining(v) { S().remaining = S().remaining === v ? null : v; commit(); },
+  bins(v) { v = +v; S().bins = S().bins === v ? null : v; commit(); },
+  check(k) {
+    const c = CATALOG.checks.find(x => x.k === k), s = S(), v = s.checks[k], n = typeof v === 'number' ? v : 0;
+    if (c.t === 'status') { const order = [undefined, 'Done', 'Outstanding', 'N/A']; const nx = order[(order.indexOf(v ?? undefined) + 1) % order.length]; if (nx == null) delete s.checks[k]; else s.checks[k] = nx; }
+    else if (c.t === 'target') s.checks[k] = v == null ? target(k) : Math.min(target(k), n + 1);
+    else s.checks[k] = (v === 'N/A' ? 0 : n) + 1;
+    commit();
+  },
+  checkMinus(k) { const s = S(), n = s.checks[k]; if (typeof n === 'number' && n > 0) s.checks[k] = n - 1; else delete s.checks[k]; commit(); },
+  checkNA(k) { const s = S(); if (s.checks[k] === 'N/A') delete s.checks[k]; else s.checks[k] = 'N/A'; commit(); },
+  setT(_, el) { setW(el.dataset.n, w => w.t = +el.dataset.v); commit(); },
+  setF(_, el) { setW(el.dataset.n, w => w.fc = +el.dataset.v); commit(); },
+  cycleShift(n) { setW(n, w => { const i = CATALOG.shifts.indexOf(w.shift); w.shift = CATALOG.shifts[(i + 1) % CATALOG.shifts.length]; }); commit(); },
+  extras(n) { ui.sheet = 'extras'; ui.who = n; render(); },
+  xShift(v) { setW(ui.who, w => w.shift = v); commit(); },
+  xSec(v) { setW(ui.who, w => w.sec = +v); commit(); },
+  xBins(v) { setW(ui.who, w => w.bins = +v); commit(); },
+  xComp(v) { setW(ui.who, w => w.compactor = +v); commit(); },
+  xDuty(v) { setW(ui.who, w => { w.duties = w.duties.includes(v) ? w.duties.filter(x => x !== v) : w.duties.concat(v); }); commit(); },
+  toggleTeam(n) { const s = S(); s.team = s.team.includes(n) ? s.team.filter(x => x !== n) : s.team.concat(n); commit(); },
+  toggleCrew(n) { const s = S(); s.crew = s.crew.includes(n) ? s.crew.filter(x => x !== n) : s.crew.concat(n); commit(); },
+  addName(which) {
+    const inp = document.getElementById(which === 'crew' ? 'addCrew' : 'addTeam'), raw = (inp.value || '').trim(); if (!raw) return;
+    const pool = which === 'crew' ? CATALOG.crew.concat(db.extraCrew || []) : CATALOG.staff.concat(db.extraStaff || []);
+    const name = pool.find(x => x.toLowerCase() === raw.toLowerCase()) || raw;
+    if (!pool.includes(name)) (which === 'crew' ? (db.extraCrew = db.extraCrew || []) : (db.extraStaff = db.extraStaff || [])).push(name);
+    const list = which === 'crew' ? S().crew : S().team; if (!list.includes(name)) list.push(name);
+    commit();
+  },
+  copy() {
+    const text = report();
+    const done = () => toast('REPORT COPIED');
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => {}); else fallbackCopy(text) && done();
+    if (navigator.share) navigator.share({ text }).catch(() => {});
+    haptic();
+  },
+  appearance(v) { db.appearance = v; commit(); },
+  newShift() {
+    const keep = confirm("Start a new shift?\n\nTonight is saved to History first.\n\nOK = keep tonight's team\nCancel = cancel");
+    if (!keep) return;
+    const old = S(); db.history.unshift(old);
+    const next = blankShift(old.crew.slice()); next.team = old.team.slice();
+    old.team.forEach(n => { next.workers[n] = { shift: W(n).shift }; });
+    db.current = next; ui.sheet = null; ui.open = null; commit(); toast('NEW SHIFT STARTED');
+  },
+  openHist(i) { i = +i; const h = db.history.splice(i, 1)[0]; db.history.unshift(S()); db.current = h; ui.sheet = null; commit(); },
+  dupHist(i) { const h = db.history[+i]; db.history.unshift(S()); const n = blankShift(h.crew.slice()); n.team = h.team.slice(); n.night = JSON.parse(JSON.stringify(h.night)); n.aisles = JSON.parse(JSON.stringify(h.aisles)); n.off = h.off; db.current = n; ui.sheet = null; commit(); },
+  delHist(i) { if (confirm('Delete this saved shift? This cannot be undone.')) { db.history.splice(+i, 1); commit(); } },
+  tgt(_, el) { db.targets[el.dataset.k] = Math.max(0, target(el.dataset.k) + +el.dataset.v); commit(); },
+  export() {
+    const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+    const file = new File([blob], 'night-backup-' + dmy(new Date().toISOString()).replace(/\//g, '-') + '.json', { type: 'application/json' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) navigator.share({ files: [file] }).catch(() => {});
+    else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+  }
+};
+function commit() { save(); haptic(); render(); }
+function fallbackCopy(t) { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok; }
+function scrollToSec(id) { requestAnimationFrame(() => { const el = document.getElementById('sec-' + id); if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 54, behavior: 'smooth' }); }); }
+
+// ---------- Events ----------
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-a]'); if (!el) return;
+  const fn = A[el.dataset.a]; if (fn) { e.preventDefault(); fn(el.dataset.v, el); }
+});
+// Text inputs update data without re-rendering (keeps the keyboard up); summaries refresh on blur.
+document.addEventListener('input', e => {
+  const el = e.target, k = el.dataset.in; if (!k) return;
+  const s = S();
+  if (k === 'delivery' || k === 'remainingNote' || k === 'off') s[k] = el.value;
+  else if (k === 'note') { if (el.value) s.notes[el.dataset.key] = el.value; else delete s.notes[el.dataset.key]; }
+  else if (k === 'workerNote') setW(ui.who, w => w.notes = el.value);
+  else return;
+  save();
+});
+document.addEventListener('change', e => {
+  const el = e.target, k = el.dataset.in;
+  if (el.id === 'restore' && el.files[0]) {
+    el.files[0].text().then(t => { try { const d = JSON.parse(t); if (!d.current) throw 0; if (confirm('Replace everything on this iPhone with this backup?')) { db = d; commit(); toast('BACKUP RESTORED'); } } catch (x) { toast('NOT A NIGHT BACKUP'); } });
+    return;
+  }
+  if (!k) return;
+  const v = el.value.trim();
+  if (k === 'customT') { const n = parseInt(v, 10); if (n >= 0) setW(el.dataset.n, w => w.t = n); commit(); return; }
+  if (k === 'customF') { const n = parseFloat(v.replace(',', '.')); if (n >= 0) setW(el.dataset.n, w => w.fc = n); commit(); return; }
+  if (k === 'customShift') { if (v) setW(ui.who, w => w.shift = v); commit(); return; }
+  render();
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  if (e.target.id === 'addTeam') A.addName('team');
+  else if (e.target.id === 'addCrew') A.addName('crew');
+  else if (e.target.tagName === 'INPUT') e.target.blur();
+});
+// Hide the bottom bar while typing so only the keyboard shows.
+document.addEventListener('focusin', e => { if (e.target.matches('input,textarea')) document.body.classList.add('typing'); });
+document.addEventListener('focusout', () => setTimeout(() => { if (!document.activeElement || !document.activeElement.matches('input,textarea')) document.body.classList.remove('typing'); }, 50));
+
+// ---------- Theme ----------
+const mq = window.matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const dark = db.appearance === 'graphite' || (db.appearance !== 'sage' && mq.matches);
+  document.documentElement.dataset.theme = dark ? 'graphite' : 'sage';
+  document.querySelector('meta[name=theme-color]').setAttribute('content', dark ? '#1E1E1E' : '#C9DCCB');
+}
+mq.addEventListener && mq.addEventListener('change', applyTheme);
+
+render();
