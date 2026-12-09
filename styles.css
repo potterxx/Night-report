@@ -216,6 +216,14 @@ h2 { margin: 0; font-size: 32px; line-height: .95; letter-spacing: -1.4px; }
 .chip2 { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 2px; font-size: 15px; font-weight: 600; }
 .chip2.on { background: var(--orange); border-color: var(--orange); color: var(--onorange); }
 .addrow { display: flex; gap: 4px; } .addrow input { flex: 1; }
+.crew-edit { min-height: 44px; padding-inline: 6px; color: var(--otext); }
+.crew-label > span.mono { min-width: 0; white-space: normal; text-align: right; }
+.crew-member { display: flex; align-items: center; max-width: 100%; }
+.crew-member .chip2 { min-width: 0; overflow-wrap: anywhere; }
+.crew-delete { flex: 0 0 44px; color: var(--otext); }
+.crew-rename { width: 100%; align-items: center; }
+.crew-rename input { min-width: 0; }
+.crew-rename .iconbtn { flex: 0 0 44px; }
 .hist { padding: 12px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
 .row { display: flex; align-items: center; justify-content: space-between; } .row.gap { justify-content: flex-start; gap: 6px; flex-wrap: wrap; }
 .setrow { display: flex; align-items: center; justify-content: space-between; min-height: 48px; border-bottom: 1px solid var(--line); }

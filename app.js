@@ -44,11 +44,14 @@ function save() { clearTimeout(saveTimer); saveTimer = setTimeout(() => { try { 
 document.addEventListener('visibilitychange', () => { if (document.hidden) localStorage.setItem(KEY, JSON.stringify(db)); });
 const S = () => db.current;
 const W = n => Object.assign({ shift: '3-9pm', t: 0, fc: 0, sec: 0, bins: 0, compactor: 0, duties: [], notes: '' }, S().workers[n] || {});
-const setW = (n, f) => { const w = W(n); f(w); S().workers[n] = w; };
+const storeWorker = (name, worker, shift = S()) => Object.defineProperty(shift.workers, name, {
+  value: worker, enumerable: true, writable: true, configurable: true
+});
+const setW = (n, f) => { const w = W(n); f(w); storeWorker(n, w); };
 const target = k => (db.targets && db.targets[k] != null) ? db.targets[k] : (CATALOG.checks.find(c => c.k === k) || {}).target;
 
 // ---------- UI state ----------
-const ui = { open: null, row: null, sheet: null, who: null };
+const ui = { open: null, row: null, sheet: null, who: null, editingCrew: null, renaming: null };
 
 // ---------- Helpers ----------
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -57,6 +60,31 @@ const num = d => Number.isInteger(d) ? String(d) : String(+d.toFixed(2));
 const dmy = iso => { const d = new Date(iso); return `${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()}`; };
 const assigned = (g, k) => S()[g][k] || [];
 const uniq = a => [...new Set(a)];
+const crewRosterKey = which => which === 'crew' ? 'extraCrew' : 'extraStaff';
+const crewNames = which => uniq((db[crewRosterKey(which)] || []).concat(S()[which]));
+const nameKey = name => name.trim().normalize('NFC').toLowerCase();
+
+function updateCrewName(which, oldName, replacement) {
+  const change = names => {
+    const remaining = replacement == null
+      ? names.filter(name => name !== oldName)
+      : names.map(name => name === oldName ? replacement : name);
+    return uniq(remaining);
+  };
+  const roster = crewRosterKey(which);
+  db[roster] = change(crewNames(which));
+  S()[which] = change(S()[which]);
+  const groups = which === 'crew' ? ['night'] : ['aisles', 'clean'];
+  groups.forEach(group => {
+    Object.entries(S()[group]).forEach(([task, names]) => {
+      if (names.includes(oldName)) S()[group][task] = change(names);
+    });
+  });
+  if (which === 'team' && Object.prototype.hasOwnProperty.call(S().workers, oldName)) {
+    if (replacement != null) storeWorker(replacement, S().workers[oldName]);
+    delete S().workers[oldName];
+  }
+}
 function haptic() { const l = document.getElementById('hapticLabel'); if (l) l.click(); if (navigator.vibrate) navigator.vibrate(8); }
 function toast(m) { const t = document.getElementById('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 1700); }
 
@@ -248,6 +276,26 @@ function trolleyCard(n) {
 }
 
 // ---------- Layer: sheets ----------
+function renderCrewRoster(which, title, duties) {
+  const names = crewNames(which), editing = ui.editingCrew === which;
+  const toggle = which === 'crew' ? 'toggleCrew' : 'toggleTeam';
+  const input = which === 'crew' ? 'addCrew' : 'addTeam';
+  return `
+    <div class="rulelabel crew-label"><span>${title}</span><i></i><span class="mono xs muted">${duties}</span>
+      ${names.length ? `<button class="crew-edit mono" data-a="editCrew" data-v="${which}" aria-label="${editing ? 'Finish editing' : 'Edit'} ${title}" aria-pressed="${editing}">${editing ? 'DONE' : 'EDIT'}</button>` : ''}</div>
+    <div class="chips">${names.map(name => {
+      const safe = esc(name), active = S()[which].includes(name) ? 'on' : '';
+      if (!editing) return `<button class="chip2 ${active}" data-a="${toggle}" data-v="${safe}">${safe}</button>`;
+      if (ui.renaming === name) return `<div class="addrow crew-rename">
+        <input id="renameCrewName" aria-label="New name for ${safe}" value="${safe}" enterkeyhint="done">
+        <button class="outline" data-a="saveCrewName">SAVE</button>
+        <button class="iconbtn" data-a="cancelCrewRename" aria-label="Cancel rename">${svg('close')}</button></div>`;
+      return `<div class="crew-member"><button class="chip2 ${active}" data-a="renameCrew" data-v="${safe}" aria-label="Rename ${safe}">${safe}</button>
+        <button class="iconbtn crew-delete" data-a="deleteCrew" data-v="${safe}" aria-label="Delete ${safe}">${svg('bin', 15)}</button></div>`;
+    }).join('')}</div>
+    <div class="addrow"><input id="${input}" aria-label="Add a name to ${title}" placeholder="Add a name" enterkeyhint="done"><button class="outline" data-a="addName" data-v="${which}">ADD</button></div>`;
+}
+
 function renderLayer() {
   const L = document.getElementById('layer'), s = S(), m = metrics();
   if (!ui.sheet) { L.innerHTML = ''; L.className = ''; return; }
@@ -269,14 +317,9 @@ function renderLayer() {
       <div class="appear"><span class="mono xs">APPEARANCE</span><div class="seg">${['auto', 'graphite', 'sage'].map(a => `<button class="${db.appearance === a ? 'on' : ''}" data-a="appearance" data-v="${a}">${a.toUpperCase()}</button>`).join('')}</div></div>
       <div class="wordmark" aria-hidden="true"><span>NIGHT</span></div></div>`;
   } else if (ui.sheet === 'crew') {
-    const staff = uniq(CATALOG.staff.concat(db.extraStaff || [], s.team)), crew = uniq(CATALOG.crew.concat(db.extraCrew || [], s.crew));
     html = sheet(`<div class="sh-title"><h2>Crew <span class="warn">${two(uniq(s.team.concat(s.crew)).length)}</span></h2><button class="donebtn" data-a="close">DONE</button></div>
-      <div class="rulelabel"><span>Evening team</span><i></i><span class="mono xs muted">AISLES · CLEANING · TROLLEYS</span></div>
-      <div class="chips">${staff.map(n => `<button class="chip2 ${s.team.includes(n) ? 'on' : ''}" data-a="toggleTeam" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div>
-      <div class="addrow"><input id="addTeam" placeholder="Add a name" enterkeyhint="done"><button class="outline" data-a="addName" data-v="team">ADD</button></div>
-      <div class="rulelabel"><span>Night crew</span><i></i><span class="mono xs muted">NIGHT TASKS</span></div>
-      <div class="chips">${crew.map(n => `<button class="chip2 ${s.crew.includes(n) ? 'on' : ''}" data-a="toggleCrew" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div>
-      <div class="addrow"><input id="addCrew" placeholder="Add a name" enterkeyhint="done"><button class="outline" data-a="addName" data-v="crew">ADD</button></div>`);
+      ${renderCrewRoster('team', 'Evening team', 'AISLES · CLEANING · TROLLEYS')}
+      ${renderCrewRoster('crew', 'Night crew', 'NIGHT TASKS')}`);
   } else if (ui.sheet === 'extras' && ui.who) {
     const n = ui.who, w = W(n), shCustom = !CATALOG.shifts.includes(w.shift);
     html = sheet(`<div class="sh-title"><div><span class="mono xs muted">TROLLEY EXTRAS</span><h2>${esc(n)}</h2></div><button class="donebtn" data-a="close">DONE</button></div>
@@ -322,7 +365,7 @@ const sheet = inner => `<div class="scrim" data-a="close"></div><div class="shee
 const A = {
   noop() {},
   sheet(v) { ui.sheet = v; render(); },
-  close() { ui.sheet = null; ui.who = null; render(); },
+  close() { ui.sheet = null; ui.who = null; ui.editingCrew = null; ui.renaming = null; render(); },
   toggleSec(v) { ui.open = ui.open === v ? null : v; ui.row = null; render(); if (ui.open) scrollToSec(v); },
   openSec(v) { ui.open = v; ui.row = null; ui.sheet = null; render(); scrollToSec(v); },
   jump(v) { A.openSec(v); },
@@ -351,11 +394,43 @@ const A = {
   toggleTeam(n) { const s = S(); s.team = s.team.includes(n) ? s.team.filter(x => x !== n) : s.team.concat(n); commit(); },
   toggleCrew(n) { const s = S(); s.crew = s.crew.includes(n) ? s.crew.filter(x => x !== n) : s.crew.concat(n); commit(); },
   addName(which) {
-    const inp = document.getElementById(which === 'crew' ? 'addCrew' : 'addTeam'), raw = (inp.value || '').trim(); if (!raw) return;
-    const pool = which === 'crew' ? CATALOG.crew.concat(db.extraCrew || []) : CATALOG.staff.concat(db.extraStaff || []);
-    const name = pool.find(x => x.toLowerCase() === raw.toLowerCase()) || raw;
-    if (!pool.includes(name)) (which === 'crew' ? (db.extraCrew = db.extraCrew || []) : (db.extraStaff = db.extraStaff || [])).push(name);
-    const list = which === 'crew' ? S().crew : S().team; if (!list.includes(name)) list.push(name);
+    const input = document.getElementById(which === 'crew' ? 'addCrew' : 'addTeam');
+    const name = input.value.trim();
+    if (!name) return toast('ENTER A NAME');
+    const roster = crewNames(which);
+    if (roster.some(existing => nameKey(existing) === nameKey(name))) return toast('NAME ALREADY IN THIS CREW');
+    db[crewRosterKey(which)] = roster.concat(name);
+    S()[which] = S()[which].concat(name);
+    commit();
+  },
+  editCrew(which) {
+    ui.editingCrew = ui.editingCrew === which ? null : which;
+    ui.renaming = null;
+    renderLayer();
+  },
+  renameCrew(name) {
+    ui.renaming = name;
+    renderLayer();
+    const input = document.getElementById('renameCrewName');
+    input.focus();
+    input.select();
+  },
+  cancelCrewRename() { ui.renaming = null; renderLayer(); },
+  saveCrewName() {
+    const which = ui.editingCrew, oldName = ui.renaming;
+    const name = document.getElementById('renameCrewName').value.trim();
+    if (!name) return toast('ENTER A NAME');
+    if (crewNames(which).some(existing => existing !== oldName && nameKey(existing) === nameKey(name))) return toast('NAME ALREADY IN THIS CREW');
+    if (name !== oldName) updateCrewName(which, oldName, name);
+    ui.renaming = null;
+    commit();
+  },
+  deleteCrew(name) {
+    const which = ui.editingCrew;
+    if (!confirm(`Delete "${name}" from the ${which === 'crew' ? 'Night crew' : 'Evening team'}? Their current allocations in this crew will be cleared. Saved reports will stay as they are.`)) return;
+    updateCrewName(which, name, null);
+    if (ui.renaming === name) ui.renaming = null;
+    if (!crewNames(which).length) ui.editingCrew = null;
     commit();
   },
   copy() {
@@ -371,7 +446,7 @@ const A = {
     if (!keep) return;
     const old = S(); db.history.unshift(old);
     const next = blankShift(old.crew.slice()); next.team = old.team.slice();
-    old.team.forEach(n => { next.workers[n] = { shift: W(n).shift }; });
+    old.team.forEach(n => storeWorker(n, { shift: W(n).shift }, next));
     db.current = next; ui.sheet = null; ui.open = null; commit(); toast('NEW SHIFT STARTED');
   },
   openHist(i) { i = +i; const h = db.history.splice(i, 1)[0]; db.history.unshift(S()); db.current = h; ui.sheet = null; commit(); },
@@ -421,6 +496,7 @@ document.addEventListener('keydown', e => {
   if (e.key !== 'Enter') return;
   if (e.target.id === 'addTeam') A.addName('team');
   else if (e.target.id === 'addCrew') A.addName('crew');
+  else if (e.target.id === 'renameCrewName') A.saveCrewName();
   else if (e.target.tagName === 'INPUT') e.target.blur();
 });
 // Hide the bottom bar while typing so only the keyboard shows.
