@@ -15,16 +15,6 @@ An independent, experimental web app for organising a night shift and turning th
 - **Record close-out.** Track deliveries, cleaning, general checks, trolley allocations and who completed Click & Collect.
 - **Share the handover.** Review outstanding fields, then copy or share the generated report. Saved shifts can be reopened or duplicated.
 
-## Screenshots
-
-The following captures use fictional staff and sample shift data.
-
-<p align="center">
-  <img src="docs/screenshots/shift-dashboard.jpg" alt="NIGHT Report dashboard showing the shift timeline and progress" width="31%">
-  <img src="docs/screenshots/task-allocation.jpg" alt="Night Tasks matrix showing staff assignments and N/A controls" width="31%">
-  
-</p>
-
 ## Use on iPhone
 
 1. Open [NIGHT Report](https://potterxx.github.io/Night-report/) in Safari.
