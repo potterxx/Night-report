@@ -1,0 +1,17 @@
+# macOS and editor files
+.DS_Store
+._*
+.idea/
+.vscode/
+*.swp
+
+# Local shift exports and private archives
+night-backup-*.json
+*.zip
+*.tar
+*.tar.gz
+
+# Local environment files
+.env
+.env.*
+!.env.example
