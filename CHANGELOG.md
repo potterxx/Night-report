@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0-beta.1](https://github.com/potterxx/Night-report/releases/tag/v0.2.0-beta.1) · 2026-12-17
+
+- Added decimal keypad entry for custom trolley counts and FC hours. Totals use exact decimal arithmetic, and saved shifts and reports retain the entered precision. Whole numbers display without a decimal suffix.
+- Replaced the 45- and 60-minute security cover presets with a custom whole-minute field. Existing durations display in that field. Off, 15 and 30 stay available as presets.
+- Fixed interaction flicker by updating existing dashboard and sheet elements in place. Ongoing input retains its draft, caret and focus, and the allocation matrix retains its scroll position. Haptic feedback no longer moves focus to the hidden switch.
+- Updated the offline cache for this release. Existing shift, crew and history data continue to use the same device-local storage.
+
 ## [0.1.0-beta.1](https://github.com/potterxx/Night-report/releases/tag/v0.1.0-beta.1) · 2026-12-09
 
 First tagged beta. This release documents the application already live on GitHub Pages.

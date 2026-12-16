@@ -8,6 +8,14 @@ An independent, experimental web app for organising a night shift and turning th
 
 **[Launch NIGHT Report →](https://potterxx.github.io/Night-report/)**
 
+Current beta [v0.2.0-beta.1](https://github.com/potterxx/Night-report/releases/tag/v0.2.0-beta.1).
+
+## What’s new
+
+- Enter exact decimals in the custom **TR** and **FC** fields. Totals, saved shifts and reports carry the entered precision, and whole values still display as integers.
+- Choose **Off**, **15** or **30** for security cover, or enter a custom number of whole minutes.
+- Crew, allocations and other controls update in place to keep drafts, focus and scroll position during edits.
+
 ## Shift workflow
 
 - **Set the crew.** Maintain separate Evening Team and Night Crew rosters. Rename a person without losing their active assignments.

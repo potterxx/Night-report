@@ -4,6 +4,8 @@
 
 // ---------- Catalog (store lists) ----------
 const CLICK_COLLECT = 'Click & Collect';
+const SECURITY_PRESETS = [0, 15, 30];
+const APP_VERSION = '0.2.0-beta.1';
 const CATALOG = {
   night: ['Disp ledge/Pods/Mesh','Gondolas','Mesh','Tills/Fridge','Clip Strips','Podiums','Top seller','Low levels','Batwings','Sunglasses','Catalogue Stands'],
   aisles: ['FC','Baby','Haircare','Cosmetics','Skincare','Vitamins','Fragrance','PSA','Sports & Nutrition','Parameter'],
@@ -57,7 +59,34 @@ const ui = { open: null, row: null, sheet: null, who: null, editingCrew: null, r
 // ---------- Helpers ----------
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const two = n => String(n).padStart(2, '0');
-const num = d => Number.isInteger(d) ? String(d) : String(+d.toFixed(2));
+const decimalInput = /^(?:\d+(?:[.,]\d*)?|[.,]\d+)$/;
+function decimalText(value) {
+  let text = String(value ?? 0);
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0 && text.includes('e')) {
+    const [mantissa, exponent] = text.split('e');
+    const [whole, fraction = ''] = mantissa.split('.');
+    const digits = whole + fraction;
+    const point = whole.length + Number(exponent);
+    text = point <= 0 ? '0.' + '0'.repeat(-point) + digits
+      : point >= digits.length ? digits.padEnd(point, '0')
+      : digits.slice(0, point) + '.' + digits.slice(point);
+  }
+  if (!decimalInput.test(text)) return '0';
+  const [whole, fraction = ''] = text.split(/[.,]/);
+  const integer = whole.replace(/^0+/, '') || '0';
+  const decimals = fraction.replace(/0+$/, '');
+  return decimals ? integer + '.' + decimals : integer;
+}
+function sumDecimals(values) {
+  const parts = values.map(value => decimalText(value).split('.'));
+  const places = parts.reduce((max, [, fraction = '']) => Math.max(max, fraction.length), 0);
+  // Add scaled decimal digits exactly, including values that need text storage.
+  const total = parts.reduce((sum, [whole, fraction = '']) =>
+    sum + BigInt(whole + fraction.padEnd(places, '0')), 0n);
+  if (!places) return String(total);
+  const digits = String(total).padStart(places + 1, '0');
+  return decimalText(digits.slice(0, -places) + '.' + digits.slice(-places));
+}
 const dmy = iso => { const d = new Date(iso); return `${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()}`; };
 const assigned = (g, k) => S()[g][k] || [];
 const taskNA = (shift, group, task) => shift.taskNA?.[group]?.includes(task) || false;
@@ -96,7 +125,11 @@ function updateCrewName(which, oldName, replacement) {
     delete S().workers[oldName];
   }
 }
-function haptic() { const l = document.getElementById('hapticLabel'); if (l) l.click(); if (navigator.vibrate) navigator.vibrate(8); }
+function haptic() {
+  // Clicking the label transfers focus to the hidden switch.
+  document.getElementById('hapticSwitch')?.click();
+  if (navigator.vibrate) navigator.vibrate(8);
+}
 function toast(m) { const t = document.getElementById('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 1700); }
 
 // ---------- Report ----------
@@ -116,9 +149,10 @@ function report(s = S()) {
   }).join('\n');
   const tro = s.team.map(n => {
     const w = Object.assign({ shift: '3-9pm', t: 0, fc: 0, sec: 0, bins: 0, compactor: 0, duties: [], notes: '' }, s.workers[n] || {});
+    const trolleys = decimalText(w.t), fcHours = decimalText(w.fc);
     return '•' + n + ' (' + w.shift + ')\n' + [
-      w.t ? w.t + ' ' + (w.t === 1 ? 'trolley' : 'trolleys') : '',
-      w.fc ? num(w.fc) + ' hrs FC' : '',
+      trolleys === '0' ? '' : trolleys + (trolleys === '1' ? ' trolley' : ' trolleys'),
+      fcHours === '0' ? '' : fcHours + ' hrs FC',
       w.sec ? w.sec + ' minutes security cover' : '',
       w.bins ? w.bins + ' bin ' + (w.bins === 1 ? 'run' : 'runs') : '',
       w.compactor ? w.compactor + ' compactor ' + (w.compactor === 1 ? 'run' : 'runs') : ''
@@ -141,7 +175,8 @@ function metrics(s = S()) {
   const aisles = CATALOG.aisles.filter(task => !taskOpen(s, 'aisles', task)).length;
   const clean = CATALOG.clean.filter(task => s.clean[task]?.length).length;
   const wk = n => Object.assign({ t: 0, fc: 0, sec: 0, bins: 0, compactor: 0, duties: [], notes: '' }, s.workers[n] || {});
-  const idle = s.team.filter(n => { const w = wk(n); return !w.t && !w.fc && !w.sec && !w.bins && !w.compactor && !w.duties.length && !w.notes; }).length;
+  const workers = s.team.map(wk);
+  const idle = workers.filter(w => decimalText(w.t) === '0' && decimalText(w.fc) === '0' && !w.sec && !w.bins && !w.compactor && !w.duties.length && !w.notes).length;
   const checks = CATALOG.checks.filter(c => s.checks[c.k] != null).length;
   const miss = [];
   if (night < CATALOG.night.length) miss.push(['night', 'NIGHT TASKS ×' + (CATALOG.night.length - night)]);
@@ -151,13 +186,13 @@ function metrics(s = S()) {
   if (s.bins == null) miss.push(['cleaning', 'BINS']);
   if (checks < CATALOG.checks.length) miss.push(['checks', 'CHECKS ×' + (CATALOG.checks.length - checks)]);
   if (idle) miss.push(['trolleys', 'IDLE STAFF ×' + idle]);
-  const totT = s.team.reduce((a, n) => a + wk(n).t, 0), totF = s.team.reduce((a, n) => a + wk(n).fc, 0);
+  const totT = sumDecimals(workers.map(w => w.t)), totF = sumDecimals(workers.map(w => w.fc));
   const cleanSteps = (s.bins != null ? 1 : 0) + clean;
   const delivStarted = !!(s.delivery.trim() || s.remaining), delivDone = !!(s.delivery.trim() && s.remaining);
   const tri = (d, p) => d ? 'done' : p ? 'active' : 'open';
   const state = {
     night: tri(night === CATALOG.night.length, night > 0), aisles: tri(aisles === CATALOG.aisles.length, aisles > 0),
-    cleaning: tri(cleanSteps === 3, cleanSteps > 0), trolleys: tri(s.team.length > 0 && idle === 0, s.team.some(n => wk(n).t > 0)),
+    cleaning: tri(cleanSteps === 3, cleanSteps > 0), trolleys: tri(s.team.length > 0 && idle === 0, totT !== '0'),
     deliveries: tri(delivDone, delivStarted), checks: tri(checks === CATALOG.checks.length, checks > 0), report: miss.length ? 'blocking' : 'done'
   };
   return { night, aisles, clean, done: night + aisles + clean, total: CATALOG.night.length + CATALOG.aisles.length + CATALOG.clean.length, checks, idle, miss, totT, totF, state };
@@ -170,8 +205,82 @@ function meta(id, m) {
     case 'aisles': { const left = CATALOG.aisles.length - m.aisles; return [`${m.aisles}/${CATALOG.aisles.length} RESOLVED`, left ? left + ' OPEN' : 'DONE', false]; }
     case 'cleaning': { const b = s.bins; return [(b == null ? 'BINS NOT RECORDED' : b === 0 ? 'ALL BINS DONE' : b + ' BINS LEFT') + ` · ${m.clean}/2 DUTIES`, b > 0 ? b + ' LEFT' : b == null ? 'OPEN' : (m.clean === 2 ? 'DONE' : (2 - m.clean) + ' OPEN'), b > 0]; }
     case 'checks': { const left = CATALOG.checks.length - m.checks; return [`${m.checks}/${CATALOG.checks.length} RECORDED`, left ? left + ' OPEN' : 'DONE', false]; }
-    case 'trolleys': return [`${m.totT} TROLLEYS · ${num(m.totF)}H FC · ${s.team.length} STAFF`, m.idle ? m.idle + ' IDLE' : (s.team.length ? 'DONE' : 'NO TEAM'), m.idle > 0];
+    case 'trolleys': return [`${m.totT} TROLLEYS · ${m.totF}H FC · ${s.team.length} STAFF`, m.idle ? m.idle + ' IDLE' : (s.team.length ? 'DONE' : 'NO TEAM'), m.idle > 0];
   }
+}
+
+// ---------- DOM rendering ----------
+const renderedViews = new WeakMap();
+
+function nodeKey(node) {
+  if (node.nodeType !== 1) return String(node.nodeType);
+  const { dataset } = node;
+  const identity = node.id || dataset.uiKey ||
+    (dataset.a && JSON.stringify([dataset.a, dataset.g, dataset.k, dataset.n, dataset.v])) ||
+    (dataset.in && JSON.stringify([dataset.in, dataset.n, dataset.key]));
+  return JSON.stringify([node.namespaceURI, node.localName, identity || '']);
+}
+
+function patchChildren(parent, template) {
+  const available = new Map();
+  for (const child of parent.childNodes) {
+    const key = nodeKey(child);
+    if (!available.has(key)) available.set(key, []);
+    available.get(key).push(child);
+  }
+
+  const children = Array.from(template.childNodes, next => {
+    const current = available.get(nodeKey(next))?.shift();
+    return { current, next };
+  });
+  // Remove obsolete nodes first so deletions don't move surviving controls.
+  for (const unmatched of available.values()) {
+    for (const child of unmatched) child.remove();
+  }
+
+  let cursor = parent.firstChild;
+  for (const { current, next } of children) {
+    const node = current || next.cloneNode(true);
+    if (node !== cursor) parent.insertBefore(node, cursor);
+    if (current) patchNode(current, next);
+    cursor = node.nextSibling;
+  }
+}
+
+function patchNode(current, next) {
+  if (current.isEqualNode(next)) return;
+  if (current.nodeType !== 1) {
+    current.nodeValue = next.nodeValue;
+    return;
+  }
+  const textControl = current.localName === 'input' || current.localName === 'textarea';
+  const modelChanged = textControl && current.defaultValue !== next.defaultValue;
+  for (const attribute of Array.from(current.attributes)) {
+    if (!next.hasAttribute(attribute.name)) current.removeAttribute(attribute.name);
+  }
+  for (const { name, value } of next.attributes) {
+    if (current.getAttribute(name) !== value) current.setAttribute(name, value);
+  }
+  if (textControl) {
+    // Unchanged defaults leave unsaved drafts, caret and IME composition alone.
+    if (modelChanged && current.type !== 'file') {
+      if (current.defaultValue !== next.defaultValue) current.defaultValue = next.defaultValue;
+      if (current.value !== next.value) current.value = next.value;
+    }
+    return;
+  }
+  patchChildren(current, next);
+  if (current.localName === 'select' && current.value !== next.value) current.value = next.value;
+}
+
+function patchMarkup(root, html, view = '') {
+  const previous = renderedViews.get(root);
+  if (previous?.html === html && previous.view === view) return;
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  if (previous && previous.view === view) patchChildren(root, template.content);
+  else root.replaceChildren(template.content);
+  renderedViews.set(root, { html, view });
 }
 
 // ---------- Render: home ----------
@@ -182,7 +291,7 @@ function render() {
   const month = d.toLocaleDateString('en-AU', { month: 'long' }).toUpperCase();
   const onShift = uniq(s.team.concat(s.crew)).length;
   const pct = Math.round(m.done / m.total * 100);
-  document.getElementById('app').innerHTML = `
+  patchMarkup(document.getElementById('app'), `
   <header class="top">
     <div class="topbar">${MARK()}<span class="vbar"></span><span class="word">NIGHT</span><span class="grow"></span>
       <span class="mono muted">${dateCode}</span>
@@ -217,13 +326,13 @@ function render() {
         <span class="t"><b>${title}</b><span class="mono xs">${esc(line)}</span></span>
         <span class="chip ${done ? 'done' : warn ? 'warn' : ''}">${tag}</span><span class="arr">${svg('arrow', 18, 2)}</span></button>
       ${open ? `<div class="body">${sectionBody(id)}</div>` : ''}</div>`; }).join('')}</div>
-  <footer class="foot2"><span>${MARK(14)} BOURKE ST · NIGHT ARCHIVE</span><span>${code} · V4.2.5</span></footer>
+  <footer class="foot2"><span>${MARK(14)} BOURKE ST · NIGHT ARCHIVE</span><span>${code} · v${APP_VERSION}</span></footer>
   <nav class="bar">
     <div class="status mono xs"><span>${two(m.done)}/${m.total} RESOLVED</span><span class="${m.miss.length ? 'warn' : 'muted'}">${m.miss.length ? m.miss.length + ' REPORT FIELDS OPEN' : 'REPORT READY'}</span></div>
     <button class="round" data-a="copy" aria-label="Copy and share report">${svg('copy', 18)}</button>
     <button class="pill" data-a="sheet" data-v="crew">CREW</button>
     <button class="pill solid" data-a="sheet" data-v="report">REPORT<span class="badge ${m.miss.length ? '' : 'ok'}">${m.miss.length || '✓'}</span></button>
-  </nav>`;
+  </nav>`);
   applyTheme();
   renderLayer();
 }
@@ -265,7 +374,7 @@ function matrix(g, rows, pool, head) {
   return `${emptyCrew}<div class="panel matrix ${flexible || pool.length > 6 ? 'wide' : ''}"><div class="mx" style="--cols:${cols};min-width:${minWidth}px">
     <div class="mrow head"><span class="mono xs muted">${head}</span>${flexible ? '<span class="mono xs muted task-na-head">N/A</span>' : ''}${pool.map(n => `<span class="who"><b>${esc(n.slice(0, 2).toUpperCase())}</b>${flexible ? `<small>${esc(n.length > 6 ? n.slice(0, 5) + '.' : n)}</small>` : ''}</span>`).join('')}</div>
     ${rows.map(k => { const a = assigned(g, k), key = g + '|' + k, note = shift.notes[key], skipped = taskNA(shift, g, k);
-      return `<div class="mrow${skipped ? ' task-skipped' : ''}"><button class="task ${a.length ? '' : 'muted'}" data-a="${flexible ? 'noteRow' : 'noop'}" data-v="${esc(key)}">${esc(k)}${note ? '<i class="dot">•</i>' : ''}</button>
+      return `<div class="mrow${skipped ? ' task-skipped' : ''}" data-ui-key="${esc(key)}"><button class="task ${a.length ? '' : 'muted'}" data-a="${flexible ? 'noteRow' : 'noop'}" data-v="${esc(key)}">${esc(k)}${note ? '<i class="dot">•</i>' : ''}</button>
         ${flexible ? `<button class="mc task-na" data-a="toggleTaskNA" data-g="${g}" data-k="${esc(k)}" aria-label="N/A for ${esc(k)}" aria-pressed="${skipped}"><span>${skipped ? 'N/A' : '—'}</span></button>` : ''}
         ${pool.map(n => { const on = a.includes(n); return `<button class="mc ${on ? 'on' : ''}" data-a="assign" data-g="${g}" data-k="${esc(k)}" data-n="${esc(n)}" aria-label="${on ? 'Remove' : 'Assign'} ${esc(n)} ${on ? 'from' : 'to'} ${esc(k)}"><span>${on ? esc(n.slice(0, 2).toUpperCase()) : '+'}</span></button>`; }).join('')}</div>
         ${ui.row === key ? `<input class="note" data-in="note" data-key="${esc(key)}" placeholder="Note for ${esc(k)}" value="${esc(note || '')}">` : ''}`; }).join('')}
@@ -281,7 +390,7 @@ function tile(c) {
   else if (c.t === 'target') { val = n + '/' + target(c.k); cls = n === target(c.k) ? 'done' : 'short'; minus = true; }
   else { val = v === 'N/A' ? 'N/A' : String(v); minus = v !== 'N/A'; }
   const staffPicker = c.k === CLICK_COLLECT && v === 'Done' ? clickCollectPicker(s) : '';
-  return `<div class="tile ${cls}${c.t !== 'status' ? ' tile-count' : ''}${c.t === 'qtyna' ? ' tile-na' : ''}${staffPicker ? ' tile-attributed' : ''}"><button class="tbody" data-a="check" data-v="${esc(c.k)}"><span class="tk">${esc(c.k)}</span><b>${val}</b></button>
+  return `<div class="tile ${cls}${c.t !== 'status' ? ' tile-count' : ''}${c.t === 'qtyna' ? ' tile-na' : ''}${staffPicker ? ' tile-attributed' : ''}" data-ui-key="${esc(c.k)}"><button class="tbody" data-a="check" data-v="${esc(c.k)}"><span class="tk">${esc(c.k)}</span><b>${val}</b></button>
     ${minus ? `<button class="minus" data-a="checkMinus" data-v="${esc(c.k)}" aria-label="Decrease ${esc(c.k)}">−</button>` : ''}
     ${c.t === 'qtyna' ? `<button class="na ${v === 'N/A' ? 'on' : ''}" data-a="checkNA" data-v="${esc(c.k)}" aria-label="N/A for ${esc(c.k)}" aria-pressed="${v === 'N/A'}">N/A</button>` : ''}
     ${staffPicker}</div>`;
@@ -298,16 +407,18 @@ function clickCollectPicker(shift) {
   </select>`;
 }
 function trolleyCard(n) {
-  const w = W(n), fcVals = [0, 0.5, 1, 1.5, 2, 3];
+  const w = W(n), trolleyVals = [0, 1, 2, 3, 4, 5], fcVals = [0, 0.5, 1, 1.5, 2, 3];
+  const trolleys = decimalText(w.t), fcHours = decimalText(w.fc);
   const extras = [w.sec ? 'SEC ' + w.sec + 'M' : '', w.bins ? 'BIN ×' + w.bins : '', w.compactor ? 'COMP ×' + w.compactor : '', w.duties.join(' · ').toUpperCase(), w.notes ? 'NOTE' : ''].filter(Boolean).join(' · ') || 'NO EXTRAS';
-  const tCustom = w.t > 5, fCustom = !fcVals.includes(w.fc);
-  return `<div class="panel card"><div class="cardhead"><span class="who2"><b>${esc(n)}</b><span class="mono xs muted">${esc(extras)}</span></span>
+  const tCustom = !trolleyVals.some(value => String(value) === trolleys);
+  const fCustom = !fcVals.some(value => String(value) === fcHours);
+  return `<div class="panel card" data-ui-key="${esc(n)}"><div class="cardhead"><span class="who2"><b>${esc(n)}</b><span class="mono xs muted">${esc(extras)}</span></span>
     <button class="outline mono" data-a="cycleShift" data-v="${esc(n)}">${esc(w.shift.toUpperCase())}</button>
     <button class="outline sq" data-a="extras" data-v="${esc(n)}" aria-label="More for ${esc(n)}">•••</button></div>
-    <div class="scale c7 lab"><span class="mono xs muted">TR</span>${[0, 1, 2, 3, 4, 5].map(v => `<button class="cell ${w.t === v ? (v ? 'on' : 'zero') : ''}" data-a="setT" data-n="${esc(n)}" data-v="${v}">${v}</button>`).join('')}
-      <input class="cell custom ${tCustom ? 'on' : ''}" inputmode="numeric" placeholder="…" data-in="customT" data-n="${esc(n)}" value="${tCustom ? w.t : ''}" aria-label="Custom trolleys"></div>
-    <div class="scale c7 lab"><span class="mono xs muted">FC</span>${fcVals.map(v => `<button class="cell ${w.fc === v ? (v ? 'on' : 'zero') : ''}" data-a="setF" data-n="${esc(n)}" data-v="${v}">${v === 0.5 ? '.5' : v}</button>`).join('')}
-      <input class="cell custom ${fCustom ? 'on' : ''}" inputmode="decimal" placeholder="…" data-in="customF" data-n="${esc(n)}" value="${fCustom ? num(w.fc) : ''}" aria-label="Custom FC hours"></div></div>`;
+    <div class="scale c7 lab"><span class="mono xs muted">TR</span>${trolleyVals.map(v => `<button class="cell ${trolleys === String(v) ? (v ? 'on' : 'zero') : ''}" data-a="setT" data-n="${esc(n)}" data-v="${v}">${v}</button>`).join('')}
+      <input class="cell custom ${tCustom ? 'on' : ''}" inputmode="decimal" enterkeyhint="done" placeholder="…" data-in="customT" data-n="${esc(n)}" value="${tCustom ? trolleys : ''}" aria-label="Custom trolleys"></div>
+    <div class="scale c7 lab"><span class="mono xs muted">FC</span>${fcVals.map(v => `<button class="cell ${fcHours === String(v) ? (v ? 'on' : 'zero') : ''}" data-a="setF" data-n="${esc(n)}" data-v="${v}">${v === 0.5 ? '.5' : v}</button>`).join('')}
+      <input class="cell custom ${fCustom ? 'on' : ''}" inputmode="decimal" enterkeyhint="done" placeholder="…" data-in="customF" data-n="${esc(n)}" value="${fCustom ? fcHours : ''}" aria-label="Custom FC hours"></div></div>`;
 }
 
 // ---------- Layer: sheets ----------
@@ -321,29 +432,34 @@ function renderCrewRoster(which, title, duties) {
     <div class="chips">${names.map(name => {
       const safe = esc(name), active = S()[which].includes(name) ? 'on' : '';
       if (!editing) return `<button class="chip2 ${active}" data-a="${toggle}" data-v="${safe}">${safe}</button>`;
-      if (ui.renaming === name) return `<div class="addrow crew-rename">
+      if (ui.renaming === name) return `<div class="addrow crew-rename" data-ui-key="${safe}">
         <input id="renameCrewName" aria-label="New name for ${safe}" value="${safe}" enterkeyhint="done">
         <button class="outline" data-a="saveCrewName">SAVE</button>
         <button class="iconbtn" data-a="cancelCrewRename" aria-label="Cancel rename">${svg('close')}</button></div>`;
-      return `<div class="crew-member"><button class="chip2 ${active}" data-a="renameCrew" data-v="${safe}" aria-label="Rename ${safe}">${safe}</button>
+      return `<div class="crew-member" data-ui-key="${safe}"><button class="chip2 ${active}" data-a="renameCrew" data-v="${safe}" aria-label="Rename ${safe}">${safe}</button>
         <button class="iconbtn crew-delete" data-a="deleteCrew" data-v="${safe}" aria-label="Delete ${safe}">${svg('bin', 15)}</button></div>`;
     }).join('')}</div>
     <div class="addrow"><input id="${input}" aria-label="Add a name to ${title}" placeholder="Add a name" enterkeyhint="done"><button class="outline" data-a="addName" data-v="${which}">ADD</button></div>`;
 }
 
 function renderLayer() {
-  const L = document.getElementById('layer'), s = S(), m = metrics();
-  if (!ui.sheet) { L.innerHTML = ''; L.className = ''; return; }
+  const L = document.getElementById('layer'), s = S();
+  if (!ui.sheet) {
+    patchMarkup(L, '');
+    if (L.className) L.className = '';
+    return;
+  }
   let html = '';
   if (ui.sheet === 'report') {
+    const m = metrics(s);
     const d = new Date(s.date);
     html = `<div class="full sheetbg"><div class="shead"><span class="mono">NIGHT REPORT · ${two(d.getDate())}.${two(d.getMonth() + 1)}.${d.getFullYear()}</span><button class="iconbtn sqb" data-a="close" aria-label="Close">${svg('close', 16, 2)}</button></div>
       <div class="rule sage"></div>
       <div class="hero small"><span class="giant ${m.miss.length ? 'warn' : ''}" aria-hidden="true">${m.miss.length ? two(m.miss.length) : 'OK'}</span>
         <div class="hero-r"><h1>Report</h1><b class="${m.miss.length ? 'warn' : ''}">${m.miss.length ? m.miss.length + (m.miss.length === 1 ? ' field' : ' fields') + ' still empty' : 'Ready to send'}</b></div></div>
       <div class="rule thick"></div>
-      ${m.miss.length ? `<div class="tags">${m.miss.map(([sec, lbl]) => `<button class="mtag" data-a="jump" data-v="${sec}"><i></i>${lbl} →</button>`).join('')}</div>` : ''}
-      <div class="reptext"><pre>${esc(report())}</pre></div>
+      ${m.miss.length ? `<div class="tags" data-ui-key="report-tags">${m.miss.map(([sec, lbl]) => `<button class="mtag" data-ui-key="${esc(lbl)}" data-a="jump" data-v="${sec}"><i></i>${lbl} →</button>`).join('')}</div>` : ''}
+      <div class="reptext" data-ui-key="report-text"><pre>${esc(report())}</pre></div>
       <button class="primary" data-a="copy">Copy Report ${svg('share', 18, 2)}</button></div>`;
   } else if (ui.sheet === 'menu') {
     html = `<div class="full menu"><div class="shead"><span class="mono">NIGHT · INDEX</span><button class="iconbtn sqb" data-a="close" aria-label="Close menu">${svg('close', 16, 2)}</button></div><div class="rule ink"></div>
@@ -357,12 +473,14 @@ function renderLayer() {
       ${renderCrewRoster('crew', 'Night crew', 'NIGHT TASKS')}`);
   } else if (ui.sheet === 'extras' && ui.who) {
     const n = ui.who, w = W(n), shCustom = !CATALOG.shifts.includes(w.shift);
+    const secCustom = !SECURITY_PRESETS.includes(w.sec);
     html = sheet(`<div class="sh-title"><div><span class="mono xs muted">TROLLEY EXTRAS</span><h2>${esc(n)}</h2></div><button class="donebtn" data-a="close">DONE</button></div>
       <span class="mono xs muted">SHIFT</span>
       <div class="scale c6">${CATALOG.shifts.map(x => `<button class="cell ${w.shift === x ? 'on' : ''}" data-a="xShift" data-v="${x}">${x.replace('-9pm', 'PM')}</button>`).join('')}
         <input class="cell custom ${shCustom ? 'on' : ''}" placeholder="OTHER" data-in="customShift" value="${shCustom ? esc(w.shift) : ''}" autocapitalize="off" aria-label="Custom shift"></div>
       <span class="mono xs muted">SECURITY COVER · MIN</span>
-      <div class="scale c5">${[0, 15, 30, 45, 60].map(v => `<button class="cell ${w.sec === v ? (v ? 'on' : 'zero') : ''}" data-a="xSec" data-v="${v}">${v || 'OFF'}</button>`).join('')}</div>
+      <div class="scale c4">${SECURITY_PRESETS.map(v => `<button class="cell ${w.sec === v ? (v ? 'on' : 'zero') : ''}" data-a="xSec" data-v="${v}">${v || 'OFF'}</button>`).join('')}
+        <input id="securityMinutes" class="cell custom ${secCustom ? 'on' : ''}" inputmode="numeric" enterkeyhint="done" placeholder="CUSTOM" data-in="customSecurity" data-n="${esc(n)}" value="${secCustom ? esc(w.sec) : ''}" aria-label="Custom security cover minutes"></div>
       <span class="mono xs muted">BIN RUNS</span>
       <div class="scale c5">${[0, 1, 2, 3, 4].map(v => `<button class="cell ${w.bins === v ? (v ? 'on' : 'zero') : ''}" data-a="xBins" data-v="${v}">${v || 'NONE'}</button>`).join('')}</div>
       <span class="mono xs muted">COMPACTOR RUNS</span>
@@ -375,7 +493,7 @@ function renderLayer() {
     html = sheet(`<div class="sh-title"><h2>History</h2><button class="outline" data-a="newShift">+ NEW SHIFT</button></div>
       <div class="rulelabel"><span>Saved shifts</span><i></i><span class="mono xs muted">${db.history.length} ON THIS IPHONE</span></div>
       ${db.history.length ? db.history.map((h, i) => { const hm = metrics(h), d = new Date(h.date);
-        return `<div class="hist"><div class="row"><b class="mono">${d.toLocaleDateString('en-AU', { weekday: 'short' }).toUpperCase()} ${two(d.getDate())}.${two(d.getMonth() + 1)}.${d.getFullYear()}</b>
+        return `<div class="hist" data-ui-key="${esc(h.id)}"><div class="row"><b class="mono">${d.toLocaleDateString('en-AU', { weekday: 'short' }).toUpperCase()} ${two(d.getDate())}.${two(d.getMonth() + 1)}.${d.getFullYear()}</b>
           <span class="chip ${hm.miss.length ? 'warn' : 'done'}">${hm.miss.length ? hm.miss.length + ' OPEN' : 'COMPLETE'}</span></div>
           <span class="muted small">${hm.done}/${hm.total} duties · ${hm.checks}/12 checks · ${hm.totT} trolleys · ${h.team.length} staff</span>
           <div class="row gap"><button class="outline" data-a="openHist" data-v="${i}">OPEN</button><button class="outline" data-a="dupHist" data-v="${i}">DUPLICATE TEAM</button><button class="outline del" data-a="delHist" data-v="${i}">DELETE</button></div></div>`; }).join('')
@@ -391,8 +509,8 @@ function renderLayer() {
       <div class="row gap"><button class="outline" data-a="export">EXPORT BACKUP</button><label class="outline">RESTORE<input type="file" accept="application/json" id="restore" hidden></label></div>
       <div class="rulelabel"><span>Report</span><i></i><span class="mono xs muted">FORMAT V4.2.5</span></div>`);
   }
-  L.className = 'on';
-  L.innerHTML = html;
+  if (L.className !== 'on') L.className = 'on';
+  patchMarkup(L, html, JSON.stringify([s.id, ui.sheet, ui.who]));
 }
 const sheet = inner => `<div class="scrim" data-a="close"></div><div class="sheet"><span class="grab"></span>${inner}</div>`;
 
@@ -400,7 +518,11 @@ const sheet = inner => `<div class="scrim" data-a="close"></div><div class="shee
 const A = {
   noop() {},
   sheet(v) { ui.sheet = v; render(); },
-  close() { ui.sheet = null; ui.who = null; ui.editingCrew = null; ui.renaming = null; render(); },
+  close() {
+    const minutes = ui.sheet === 'extras' && document.getElementById('securityMinutes');
+    if (minutes) saveSecurityMinutes(minutes);
+    ui.sheet = null; ui.who = null; ui.editingCrew = null; ui.renaming = null; render();
+  },
   toggleSec(v) { ui.open = ui.open === v ? null : v; ui.row = null; render(); if (ui.open) scrollToSec(v); },
   openSec(v) { ui.open = v; ui.row = null; ui.sheet = null; render(); scrollToSec(v); },
   jump(v) { A.openSec(v); },
@@ -409,7 +531,7 @@ const A = {
     const { g, k, n } = el.dataset, a = assigned(g, k);
     if (taskNA(S(), g, k)) setTaskNA(g, S().taskNA[g].filter(task => task !== k));
     S()[g][k] = a.includes(n) ? a.filter(x => x !== n) : a.concat(n);
-    commitMatrix(el);
+    commit();
   },
   toggleTaskNA(_, el) {
     const { g, k } = el.dataset, skipped = S().taskNA?.[g] || [];
@@ -418,7 +540,7 @@ const A = {
       delete S()[g][k];
       setTaskNA(g, skipped.concat(k));
     }
-    commitMatrix(el);
+    commit();
   },
   bulkTaskNA(g) {
     const remaining = CATALOG[g].filter(task => taskOpen(S(), g, task));
@@ -438,12 +560,12 @@ const A = {
   },
   checkMinus(k) { const s = S(), n = s.checks[k]; if (typeof n === 'number' && n > 0) s.checks[k] = n - 1; else delete s.checks[k]; commit(); },
   checkNA(k) { const s = S(); if (s.checks[k] === 'N/A') delete s.checks[k]; else s.checks[k] = 'N/A'; commit(); },
-  setT(_, el) { setW(el.dataset.n, w => w.t = +el.dataset.v); commit(); },
-  setF(_, el) { setW(el.dataset.n, w => w.fc = +el.dataset.v); commit(); },
+  setT(_, el) { setW(el.dataset.n, w => w.t = +el.dataset.v); commitPreset(el); },
+  setF(_, el) { setW(el.dataset.n, w => w.fc = +el.dataset.v); commitPreset(el); },
   cycleShift(n) { setW(n, w => { const i = CATALOG.shifts.indexOf(w.shift); w.shift = CATALOG.shifts[(i + 1) % CATALOG.shifts.length]; }); commit(); },
   extras(n) { ui.sheet = 'extras'; ui.who = n; render(); },
   xShift(v) { setW(ui.who, w => w.shift = v); commit(); },
-  xSec(v) { setW(ui.who, w => w.sec = +v); commit(); },
+  xSec(v, el) { setW(ui.who, w => w.sec = +v); commitPreset(el); },
   xBins(v) { setW(ui.who, w => w.bins = +v); commit(); },
   xComp(v) { setW(ui.who, w => w.compactor = +v); commit(); },
   xDuty(v) { setW(ui.who, w => { w.duties = w.duties.includes(v) ? w.duties.filter(x => x !== v) : w.duties.concat(v); }); commit(); },
@@ -457,6 +579,7 @@ const A = {
     if (roster.some(existing => nameKey(existing) === nameKey(name))) return toast('NAME ALREADY IN THIS CREW');
     db[crewRosterKey(which)] = roster.concat(name);
     S()[which] = S()[which].concat(name);
+    input.value = '';
     commit();
   },
   editCrew(which) {
@@ -517,20 +640,47 @@ const A = {
   }
 };
 function commit() { save(); haptic(); render(); }
-function commitMatrix(button) {
-  const matrix = document.querySelector('.matrix.wide');
-  const offset = matrix?.scrollLeft;
-  const restoreFocus = document.activeElement === button;
+function commitPreset(button) {
+  const custom = button?.parentElement?.querySelector('input.custom');
+  if (custom) custom.value = '';
   commit();
-  const updated = document.querySelector('.matrix.wide');
-  if (!updated) return;
-  if (offset != null) updated.scrollLeft = offset;
-  if (restoreFocus) {
-    const { a, k, n } = button.dataset;
-    Array.from(updated.querySelectorAll('button[data-a]'))
-      .find(control => control.dataset.a === a && control.dataset.k === k && control.dataset.n === n)
-      ?.focus({ preventScroll: true });
+}
+function saveSecurityMinutes(input) {
+  const raw = input.value.trim(), name = input.dataset.n;
+  const minutes = /^\d+$/.test(raw) ? Number(raw) : NaN;
+  if (Number.isSafeInteger(minutes) && minutes !== W(name).sec) {
+    setW(name, w => w.sec = minutes);
+    save();
+    haptic();
+  } else if (raw && !Number.isSafeInteger(minutes)) {
+    toast('ENTER WHOLE MINUTES');
   }
+  const current = W(name).sec;
+  const custom = !SECURITY_PRESETS.includes(current);
+  input.value = custom ? String(current) : '';
+  input.classList.toggle('on', custom);
+  // Update the row in place so a tap on a preset or Done can finish.
+  input.parentElement?.querySelectorAll('[data-a="xSec"]').forEach(button => {
+    const value = Number(button.dataset.v);
+    button.classList.toggle('on', value > 0 && value === current);
+    button.classList.toggle('zero', value === 0 && current === 0);
+  });
+}
+function saveCustomQuantity(input) {
+  const raw = input.value.trim();
+  const isTrolley = input.dataset.in === 'customT';
+  if (!decimalInput.test(raw)) {
+    input.value = input.defaultValue;
+    if (raw) toast(isTrolley ? 'ENTER A TROLLEY COUNT' : 'ENTER FC HOURS');
+    return;
+  }
+  const text = decimalText(raw);
+  const number = Number(text);
+  // Keep the existing numeric storage when it can carry every typed digit.
+  const value = decimalText(number) === text ? number : text;
+  setW(input.dataset.n, w => w[isTrolley ? 't' : 'fc'] = value);
+  commit();
+  if (input.value !== input.defaultValue) input.value = input.defaultValue;
 }
 function fallbackCopy(t) { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok; }
 function scrollToSec(id) { requestAnimationFrame(() => { const el = document.getElementById('sec-' + id); if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 54, behavior: 'smooth' }); }); }
@@ -564,21 +714,30 @@ document.addEventListener('change', e => {
     else if (!el.value) delete shift.clickCollectStaff;
     else return;
     commit();
-    document.querySelector('.check-staff')?.focus();
     return;
   }
-  const v = el.value.trim();
-  if (k === 'customT') { const n = parseInt(v, 10); if (n >= 0) setW(el.dataset.n, w => w.t = n); commit(); return; }
-  if (k === 'customF') { const n = parseFloat(v.replace(',', '.')); if (n >= 0) setW(el.dataset.n, w => w.fc = n); commit(); return; }
-  if (k === 'customShift') { if (v) setW(ui.who, w => w.shift = v); commit(); return; }
+  if (k === 'customT' || k === 'customF') {
+    saveCustomQuantity(el);
+    return;
+  }
+  if (k === 'customSecurity') { saveSecurityMinutes(el); return; }
+  if (k === 'customShift') { const v = el.value.trim(); if (v) setW(ui.who, w => w.shift = v); commit(); return; }
   render();
 });
 document.addEventListener('keydown', e => {
-  if (e.key !== 'Enter') return;
+  if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
   if (e.target.id === 'addTeam') A.addName('team');
   else if (e.target.id === 'addCrew') A.addName('crew');
   else if (e.target.id === 'renameCrewName') A.saveCrewName();
-  else if (e.target.tagName === 'INPUT') e.target.blur();
+  else if (e.target.id === 'securityMinutes') {
+    e.preventDefault();
+    saveSecurityMinutes(e.target);
+    e.target.blur();
+  } else if (e.target.dataset?.in === 'customT' || e.target.dataset?.in === 'customF') {
+    e.preventDefault();
+    saveCustomQuantity(e.target);
+    e.target.blur();
+  } else if (e.target.tagName === 'INPUT') e.target.blur();
 });
 // Hide the bottom bar while typing so only the keyboard shows.
 document.addEventListener('focusin', e => { if (e.target.matches('input,textarea')) document.body.classList.add('typing'); });
@@ -588,7 +747,9 @@ document.addEventListener('focusout', () => setTimeout(() => { if (!document.act
 const mq = window.matchMedia('(prefers-color-scheme: dark)');
 function applyTheme() {
   const dark = db.appearance === 'graphite' || (db.appearance !== 'sage' && mq.matches);
-  document.documentElement.dataset.theme = dark ? 'graphite' : 'sage';
+  const theme = dark ? 'graphite' : 'sage';
+  if (document.documentElement.dataset.theme === theme) return;
+  document.documentElement.dataset.theme = theme;
   document.querySelector('meta[name=theme-color]').setAttribute('content', dark ? '#1E1E1E' : '#C9DCCB');
 }
 mq.addEventListener && mq.addEventListener('change', applyTheme);
