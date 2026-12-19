@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" color="#D98A49" fill="currentColor" role="img" aria-label="Night tasks">
+  <title>Night tasks</title>
+  <g>
+<path d="M24 4h5l-8 5-5 7-2 5H5v-4L16 7z"/>
+    <path d="M5 24h8l1 7 5 5-6 6-7-7z"/>
+    <path d="m21 38 8 3 8-1 8-4-6 7-9 3-10-1-5-3z"/>
+    <path d="M27 10h6v2.5h-3.5V16H27zM39 10h6v6h-2.5v-3.5H39zM27 22h2.5v3.5H33V28h-6zM42.5 22H45v6h-6v-2.5h3.5z"/>
+    <circle cx="36" cy="19" r="2.35"/>
+  </g>
+</svg>

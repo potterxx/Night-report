@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" color="#D98A49" fill="currentColor" role="img" aria-label="General checks">
+  <title>General checks</title>
+  <g>
+<path d="M5 12 12 5h17l-4 4H14l-5 5v23l-4 4zM33 5h7l7 7v5l-9-8h-9z"/>
+    <path d="M10 41h31v4H5z"/>
+    <path d="m13 20 4-3 4 4 8-8 3 3-11 11zM13 32l4-3 4 4 8-8 3 3-11 11z"/>
+    <path d="M34 19h9v3H34zM34 31h9v3H34z"/>
+    <circle cx="45" cy="43" r="2.5"/>
+  </g>
+</svg>

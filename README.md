@@ -8,13 +8,13 @@ An independent, experimental web app for organising a night shift and turning th
 
 **[Launch NIGHT Report →](https://potterxx.github.io/Night-report/)**
 
-Current beta [v0.2.0-beta.1](https://github.com/potterxx/Night-report/releases/tag/v0.2.0-beta.1).
+Current beta [v0.2.0-beta.2](https://github.com/potterxx/Night-report/releases/tag/v0.2.0-beta.2).
 
 ## What’s new
 
-- Enter exact decimals in the custom **TR** and **FC** fields. Totals, saved shifts and reports carry the entered precision, and whole values still display as integers.
-- Choose **Off**, **15** or **30** for security cover, or enter a custom number of whole minutes.
-- Crew, allocations and other controls update in place to keep drafts, focus and scroll position during edits.
+- The active shift and its report use Melbourne’s date when the app opens, returns to the foreground or starts a new shift. Reopened historical shifts use their saved dates.
+- General Checks count tiles such as **Free Trolleys** and **Free Cages** start at zero. The report leaves zero-count values blank.
+- **+ New Shift** sits in the centre of the homepage header. The Shift Log uses six custom 36 px icons centred against each section’s title and subtitle.
 
 ## Shift workflow
 

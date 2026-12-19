@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" color="#D98A49" fill="currentColor" role="img" aria-label="Aisles faced">
+  <title>Aisles faced</title>
+  <g>
+<path d="m4 15 12-12h5L4 20zM4 22l4-4v26H4z"/>
+    <path fill-rule="evenodd" d="M13 12h16l-8 9H9zM15 16l-2 2h7l2-2zM32 12h14l-7 9H24zM33 16l-2 2h7l2-2z
+    M13 24h16l-8 9H9zM15 28l-2 2h7l2-2zM32 24h14l-7 9H24zM33 28l-2 2h7l2-2z
+    M13 36h16l-8 9H9zM15 40l-2 2h7l2-2zM32 36h14l-7 9H24zM33 40l-2 2h7l2-2z"/>
+  </g>
+</svg>

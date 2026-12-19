@@ -5,7 +5,7 @@
 // ---------- Catalog (store lists) ----------
 const CLICK_COLLECT = 'Click & Collect';
 const SECURITY_PRESETS = [0, 15, 30];
-const APP_VERSION = '0.2.0-beta.1';
+const APP_VERSION = '0.2.0-beta.2';
 const CATALOG = {
   night: ['Disp ledge/Pods/Mesh','Gondolas','Mesh','Tills/Fridge','Clip Strips','Podiums','Top seller','Low levels','Batwings','Sunglasses','Catalogue Stands'],
   aisles: ['FC','Baby','Haircare','Cosmetics','Skincare','Vitamins','Fragrance','PSA','Sports & Nutrition','Parameter'],
@@ -22,7 +22,73 @@ const CATALOG = {
   staff: [],
   crew: []
 };
-const SECTIONS = [['deliveries','Deliveries'],['night','Night tasks'],['aisles','Aisles faced'],['cleaning','Cleaning'],['checks','General checks'],['trolleys','Trolley allocation']];
+const SECTIONS = [
+  ['deliveries', 'Deliveries'],
+  ['night', 'Night tasks'],
+  ['aisles', 'Aisles faced'],
+  ['cleaning', 'Cleaning'],
+  ['checks', 'General checks'],
+  ['trolleys', 'Trolley allocation']
+];
+// Inline copies of the supplied assets keep section icons available with the app shell.
+const SECTION_ICONS = {
+  deliveries: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" color="#D98A49" fill="currentColor" role="img" aria-label="Deliveries">
+  <title>Deliveries</title>
+  <g>
+<path d="M5 16 12 6h5v4l-9 12H5z"/>
+    <path d="M20 6h16l2 3-5 3H22l-3-3z"/>
+    <circle cx="40" cy="7.5" r="2.5"/>
+    <path fill-rule="evenodd" d="M7 24 18 13l5 4v25H14L7 35zM11 26v3h8v-3z"/>
+    <path fill-rule="evenodd" d="M26 17 32 13l11 11v11l-7 7H26zM30 26v3h8v-3z"/>
+    <path d="m5 35 10 9h-4L5 39zM18 44h16l-2 2H16zM39 41l5-7v3l-5 6z"/>
+  </g>
+</svg>`,
+  night: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" color="#D98A49" fill="currentColor" role="img" aria-label="Night tasks">
+  <title>Night tasks</title>
+  <g>
+<path d="M24 4h5l-8 5-5 7-2 5H5v-4L16 7z"/>
+    <path d="M5 24h8l1 7 5 5-6 6-7-7z"/>
+    <path d="m21 38 8 3 8-1 8-4-6 7-9 3-10-1-5-3z"/>
+    <path d="M27 10h6v2.5h-3.5V16H27zM39 10h6v6h-2.5v-3.5H39zM27 22h2.5v3.5H33V28h-6zM42.5 22H45v6h-6v-2.5h3.5z"/>
+    <circle cx="36" cy="19" r="2.35"/>
+  </g>
+</svg>`,
+  aisles: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" color="#D98A49" fill="currentColor" role="img" aria-label="Aisles faced">
+  <title>Aisles faced</title>
+  <g>
+<path d="m4 15 12-12h5L4 20zM4 22l4-4v26H4z"/>
+    <path fill-rule="evenodd" d="M13 12h16l-8 9H9zM15 16l-2 2h7l2-2zM32 12h14l-7 9H24zM33 16l-2 2h7l2-2z
+    M13 24h16l-8 9H9zM15 28l-2 2h7l2-2zM32 24h14l-7 9H24zM33 28l-2 2h7l2-2z
+    M13 36h16l-8 9H9zM15 40l-2 2h7l2-2zM32 36h14l-7 9H24zM33 40l-2 2h7l2-2z"/>
+  </g>
+</svg>`,
+  cleaning: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" color="#D98A49" fill="currentColor" role="img" aria-label="Cleaning">
+  <title>Cleaning</title>
+  <g>
+<path d="m34 3 6 0-8 16h-6zM24 22h6l-4 8h-6zM15 31h15l3 4H11z"/>
+    <path fill-rule="evenodd" d="M9 37h25l5 9H3zM15 39l-4 5h3l4-5zM23 39l-4 5h3l4-5zM31 39l-4 5h3l3-5z"/>
+    <path d="M39 36h4v4h-4zM44 42h4v4h-4z"/>
+  </g>
+</svg>`,
+  checks: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" color="#D98A49" fill="currentColor" role="img" aria-label="General checks">
+  <title>General checks</title>
+  <g>
+<path d="M5 12 12 5h17l-4 4H14l-5 5v23l-4 4zM33 5h7l7 7v5l-9-8h-9z"/>
+    <path d="M10 41h31v4H5z"/>
+    <path d="m13 20 4-3 4 4 8-8 3 3-11 11zM13 32l4-3 4 4 8-8 3 3-11 11z"/>
+    <path d="M34 19h9v3H34zM34 31h9v3H34z"/>
+    <circle cx="45" cy="43" r="2.5"/>
+  </g>
+</svg>`,
+  trolleys: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" color="#D98A49" fill="currentColor" role="img" aria-label="Trolley allocation">
+  <title>Trolley allocation</title>
+  <g>
+<path d="m6 25 6-8h7l-6 8zM16 25l6-8h7l-6 8zM26 25l6-8h4l6-13h6v3h-4L35 25z"/>
+    <path d="M3 28h40v5H3zM38 25l4-7 2 15h-6z"/>
+    <path fill-rule="evenodd" d="m8 37 5-3 5 3v6l-5 3-5-3zM11 39v2l2 1.2 2-1.2v-2l-2-1.2zM29 37l5-3 5 3v6l-5 3-5-3zM32 39v2l2 1.2 2-1.2v-2l-2-1.2z"/>
+  </g>
+</svg>`,
+};
 const PHASES = [['night','Night','moon'],['aisles','Aisles','grid'],['cleaning','Clean','bin'],['trolleys','Trolley','cart'],['deliveries','Deliv.','box'],['checks','Checks','tick'],['report','Report','doc']];
 const ICON = {
   moon:'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z', grid:'M4 4h16v16H4zM9.5 4v16M14.5 4v16', bin:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
@@ -34,6 +100,11 @@ const MARK = (size = 22) => `<svg class="mark" width="${size}" height="${size}" 
 
 // ---------- Data ----------
 const KEY = 'night.v1';
+const MELBOURNE = 'Australia/Melbourne';
+const shiftDateFormatter = new Intl.DateTimeFormat('en-AU', {
+  timeZone: MELBOURNE, weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric'
+});
+const shiftMonthFormatter = new Intl.DateTimeFormat('en-AU', { timeZone: MELBOURNE, month: 'long' });
 const blankShift = (crew = CATALOG.crew.slice()) => ({ id: uid(), date: new Date().toISOString(), team: [], crew, delivery: '', remaining: null, remainingNote: '', off: '8:00pm',
   night: {}, aisles: {}, taskNA: { night: [], aisles: [] }, clean: {}, notes: {}, bins: null, checks: {}, workers: {} });
 function uid() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36); }
@@ -44,8 +115,30 @@ function load() {
 let db = load();
 let saveTimer;
 function save() { clearTimeout(saveTimer); saveTimer = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} }, 250); }
-document.addEventListener('visibilitychange', () => { if (document.hidden) localStorage.setItem(KEY, JSON.stringify(db)); });
 const S = () => db.current;
+function melbourneDate(value) {
+  const date = new Date(value);
+  if (!value || !Number.isFinite(date.getTime())) {
+    return { day: '—', heading: '—', month: '—', report: '—', code: 'BKS-N' };
+  }
+  const parts = Object.fromEntries(shiftDateFormatter.formatToParts(date).map(({type, value}) => [type, value]));
+  const { day, month, year, weekday } = parts;
+  return {
+    day,
+    heading: `${weekday.toUpperCase()} ${day}.${month}.${year}`,
+    month: shiftMonthFormatter.format(date).toUpperCase(),
+    report: `${day}/${month}/${year}`,
+    code: `BKS-N${year.slice(-2)}${month}${day}`
+  };
+}
+function syncShiftDate() {
+  if (db.currentFromHistory) return;
+  const now = new Date().toISOString();
+  const shift = S();
+  if (melbourneDate(shift.date).report === melbourneDate(now).report) return;
+  shift.date = now;
+  save();
+}
 const W = n => Object.assign({ shift: '3-9pm', t: 0, fc: 0, sec: 0, bins: 0, compactor: 0, duties: [], notes: '' }, S().workers[n] || {});
 const storeWorker = (name, worker, shift = S()) => Object.defineProperty(shift.workers, name, {
   value: worker, enumerable: true, writable: true, configurable: true
@@ -87,8 +180,9 @@ function sumDecimals(values) {
   const digits = String(total).padStart(places + 1, '0');
   return decimalText(digits.slice(0, -places) + '.' + digits.slice(-places));
 }
-const dmy = iso => { const d = new Date(iso); return `${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()}`; };
 const assigned = (g, k) => S()[g][k] || [];
+const startsAtZero = check => check.t === 'qty' || check.t === 'qtyna';
+const checkValue = (shift, check) => shift.checks[check.k] ?? (startsAtZero(check) ? 0 : undefined);
 const taskNA = (shift, group, task) => shift.taskNA?.[group]?.includes(task) || false;
 const taskOpen = (shift, group, task) => !shift[group][task]?.length && !taskNA(shift, group, task);
 function setTaskNA(group, tasks) {
@@ -134,16 +228,17 @@ function toast(m) { const t = document.getElementById('toast'); t.textContent = 
 
 // ---------- Report ----------
 function report(s = S()) {
-  const date = dmy(s.date), sep = '➖'.repeat(12);
+  const date = melbourneDate(s.date).report, sep = '➖'.repeat(12);
   const st = x => x === 'Done' ? '✅' : (x || '');
   const line = (g, k) => taskNA(s, g, k) ? '' : [(s[g][k] || []).join(', '), s.notes[g + '|' + k] || ''].filter(Boolean).join(' — ');
   const b = s.bins;
   const bins = b == null ? '' : b === 0 ? '✅ Done' : b === 1 ? '1 bin needs to be done' : b + ' bins need to be done';
   const checks = CATALOG.checks.map(c => {
-    const v = s.checks[c.k];
+    const v = checkValue(s, c);
     if (c.k === CLICK_COLLECT && v === 'Done' && s.clickCollectStaff) {
       return CLICK_COLLECT + ': Done (' + s.clickCollectStaff + ')';
     }
+    if (startsAtZero(c) && v === 0) return c.k + ': ';
     const val = v == null ? '' : (c.t === 'status' ? st(v) : String(v));
     return c.k + ': ' + val + (c.show && v != null ? '/' + target(c.k) : '');
   }).join('\n');
@@ -177,7 +272,7 @@ function metrics(s = S()) {
   const wk = n => Object.assign({ t: 0, fc: 0, sec: 0, bins: 0, compactor: 0, duties: [], notes: '' }, s.workers[n] || {});
   const workers = s.team.map(wk);
   const idle = workers.filter(w => decimalText(w.t) === '0' && decimalText(w.fc) === '0' && !w.sec && !w.bins && !w.compactor && !w.duties.length && !w.notes).length;
-  const checks = CATALOG.checks.filter(c => s.checks[c.k] != null).length;
+  const checks = CATALOG.checks.filter(c => checkValue(s, c) != null).length;
   const miss = [];
   if (night < CATALOG.night.length) miss.push(['night', 'NIGHT TASKS ×' + (CATALOG.night.length - night)]);
   if (aisles < CATALOG.aisles.length) miss.push(['aisles', 'AISLES ×' + (CATALOG.aisles.length - aisles)]);
@@ -285,25 +380,26 @@ function patchMarkup(root, html, view = '') {
 
 // ---------- Render: home ----------
 function render() {
-  const s = S(), m = metrics(), d = new Date(s.date);
-  const code = 'BKS-N' + String(d.getFullYear()).slice(2) + two(d.getMonth() + 1) + two(d.getDate());
-  const dateCode = d.toLocaleDateString('en-AU', { weekday: 'short' }).toUpperCase() + ' ' + two(d.getDate()) + '.' + two(d.getMonth() + 1) + '.' + d.getFullYear();
-  const month = d.toLocaleDateString('en-AU', { month: 'long' }).toUpperCase();
+  const s = S(), m = metrics(), date = melbourneDate(s.date);
   const onShift = uniq(s.team.concat(s.crew)).length;
   const pct = Math.round(m.done / m.total * 100);
   patchMarkup(document.getElementById('app'), `
   <header class="top">
-    <div class="topbar">${MARK()}<span class="vbar"></span><span class="word">NIGHT</span><span class="grow"></span>
-      <span class="mono muted">${dateCode}</span>
-      <button class="iconbtn menu" data-a="sheet" data-v="menu" aria-label="Menu"><span></span><span></span></button></div>
+    <div class="topbar">
+      <div class="topbar-brand">${MARK()}<span class="vbar"></span><span class="word">NIGHT</span></div>
+      <button class="outline topbar-new-shift" data-a="newShift">+ NEW SHIFT</button>
+      <div class="topbar-tools"><span class="mono muted">${date.heading}</span>
+        <button class="iconbtn menu" data-a="sheet" data-v="menu" aria-label="Menu"><span></span><span></span></button>
+      </div>
+    </div>
     <div class="rule sage"></div>
     <div class="hero">
-      <span class="giant" aria-hidden="true">${two(d.getDate())}</span>
-      <div class="hero-r"><span class="tag">NIGHT HUB</span><h1>Bourke St</h1><span class="mono muted">NIGHT SHIFT · ${month}</span></div>
+      <span class="giant" aria-hidden="true">${date.day}</span>
+      <div class="hero-r"><span class="tag">NIGHT HUB</span><h1>Bourke St</h1><span class="mono muted">NIGHT SHIFT · ${date.month}</span></div>
     </div>
     <div class="rule thick"></div>
-    <div class="codeline"><div><span class="mono xs muted">SHIFT CODE</span><b class="mono">${code}</b></div>
-      <div class="barcode" aria-hidden="true">${barcode(code)}</div>
+    <div class="codeline"><div><span class="mono xs muted">SHIFT CODE</span><b class="mono">${date.code}</b></div>
+      <div class="barcode" aria-hidden="true">${barcode(date.code)}</div>
       <div class="r"><span class="mono xs muted">ON SHIFT</span><b class="mono">${two(onShift)}</b></div></div>
   </header>
   <section class="panel timeline" aria-label="Shift timeline">
@@ -323,10 +419,10 @@ function render() {
   <div class="log">${SECTIONS.map(([id, title]) => { const [line, tag, warn] = meta(id, m), open = ui.open === id, done = m.state[id] === 'done';
     return `<div class="sec" id="sec-${id}">
       <button class="secrow ${open ? 'open' : ''}" data-a="toggleSec" data-v="${id}" aria-expanded="${open}">
-        <span class="t"><b>${title}</b><span class="mono xs">${esc(line)}</span></span>
+        <span class="t"><span class="section-icon" aria-hidden="true">${SECTION_ICONS[id]}</span><b>${title}</b><span class="mono xs">${esc(line)}</span></span>
         <span class="chip ${done ? 'done' : warn ? 'warn' : ''}">${tag}</span><span class="arr">${svg('arrow', 18, 2)}</span></button>
       ${open ? `<div class="body">${sectionBody(id)}</div>` : ''}</div>`; }).join('')}</div>
-  <footer class="foot2"><span>${MARK(14)} BOURKE ST · NIGHT ARCHIVE</span><span>${code} · v${APP_VERSION}</span></footer>
+  <footer class="foot2"><span>${MARK(14)} BOURKE ST · NIGHT ARCHIVE</span><span>${date.code} · v${APP_VERSION}</span></footer>
   <nav class="bar">
     <div class="status mono xs"><span>${two(m.done)}/${m.total} RESOLVED</span><span class="${m.miss.length ? 'warn' : 'muted'}">${m.miss.length ? m.miss.length + ' REPORT FIELDS OPEN' : 'REPORT READY'}</span></div>
     <button class="round" data-a="copy" aria-label="Copy and share report">${svg('copy', 18)}</button>
@@ -383,12 +479,12 @@ function matrix(g, rows, pool, head) {
     <button class="outline" data-a="bulkTaskNA" data-v="${g}"${rows.some(task => taskOpen(shift, g, task)) ? '' : ' disabled'}>Mark remaining as N/A</button>` : ''}`;
 }
 function tile(c) {
-  const s = S(), v = s.checks[c.k], n = typeof v === 'number' ? v : 0;
+  const s = S(), v = checkValue(s, c), n = typeof v === 'number' ? v : 0;
   let cls = '', val = '+', minus = false;
   if (v == null) cls = 'unrecorded';
   else if (c.t === 'status') { val = v === 'Outstanding' ? 'Out' : v; cls = v === 'Done' ? 'done' : v === 'Outstanding' ? 'out' : ''; }
   else if (c.t === 'target') { val = n + '/' + target(c.k); cls = n === target(c.k) ? 'done' : 'short'; minus = true; }
-  else { val = v === 'N/A' ? 'N/A' : String(v); minus = v !== 'N/A'; }
+  else { val = v === 'N/A' ? 'N/A' : String(v); minus = n > 0; }
   const staffPicker = c.k === CLICK_COLLECT && v === 'Done' ? clickCollectPicker(s) : '';
   return `<div class="tile ${cls}${c.t !== 'status' ? ' tile-count' : ''}${c.t === 'qtyna' ? ' tile-na' : ''}${staffPicker ? ' tile-attributed' : ''}" data-ui-key="${esc(c.k)}"><button class="tbody" data-a="check" data-v="${esc(c.k)}"><span class="tk">${esc(c.k)}</span><b>${val}</b></button>
     ${minus ? `<button class="minus" data-a="checkMinus" data-v="${esc(c.k)}" aria-label="Decrease ${esc(c.k)}">−</button>` : ''}
@@ -452,8 +548,8 @@ function renderLayer() {
   let html = '';
   if (ui.sheet === 'report') {
     const m = metrics(s);
-    const d = new Date(s.date);
-    html = `<div class="full sheetbg"><div class="shead"><span class="mono">NIGHT REPORT · ${two(d.getDate())}.${two(d.getMonth() + 1)}.${d.getFullYear()}</span><button class="iconbtn sqb" data-a="close" aria-label="Close">${svg('close', 16, 2)}</button></div>
+    const date = melbourneDate(s.date);
+    html = `<div class="full sheetbg"><div class="shead"><span class="mono">NIGHT REPORT · ${date.report.replaceAll('/', '.')}</span><button class="iconbtn sqb" data-a="close" aria-label="Close">${svg('close', 16, 2)}</button></div>
       <div class="rule sage"></div>
       <div class="hero small"><span class="giant ${m.miss.length ? 'warn' : ''}" aria-hidden="true">${m.miss.length ? two(m.miss.length) : 'OK'}</span>
         <div class="hero-r"><h1>Report</h1><b class="${m.miss.length ? 'warn' : ''}">${m.miss.length ? m.miss.length + (m.miss.length === 1 ? ' field' : ' fields') + ' still empty' : 'Ready to send'}</b></div></div>
@@ -490,10 +586,10 @@ function renderLayer() {
       <span class="mono xs muted">CUSTOM NOTE</span>
       <input data-in="workerNote" placeholder="Anything else for the report" value="${esc(w.notes)}">`);
   } else if (ui.sheet === 'history') {
-    html = sheet(`<div class="sh-title"><h2>History</h2><button class="outline" data-a="newShift">+ NEW SHIFT</button></div>
+    html = sheet(`<div class="sh-title"><h2>History</h2></div>
       <div class="rulelabel"><span>Saved shifts</span><i></i><span class="mono xs muted">${db.history.length} ON THIS IPHONE</span></div>
-      ${db.history.length ? db.history.map((h, i) => { const hm = metrics(h), d = new Date(h.date);
-        return `<div class="hist" data-ui-key="${esc(h.id)}"><div class="row"><b class="mono">${d.toLocaleDateString('en-AU', { weekday: 'short' }).toUpperCase()} ${two(d.getDate())}.${two(d.getMonth() + 1)}.${d.getFullYear()}</b>
+      ${db.history.length ? db.history.map((h, i) => { const hm = metrics(h);
+        return `<div class="hist" data-ui-key="${esc(h.id)}"><div class="row"><b class="mono">${melbourneDate(h.date).heading}</b>
           <span class="chip ${hm.miss.length ? 'warn' : 'done'}">${hm.miss.length ? hm.miss.length + ' OPEN' : 'COMPLETE'}</span></div>
           <span class="muted small">${hm.done}/${hm.total} duties · ${hm.checks}/12 checks · ${hm.totT} trolleys · ${h.team.length} staff</span>
           <div class="row gap"><button class="outline" data-a="openHist" data-v="${i}">OPEN</button><button class="outline" data-a="dupHist" data-v="${i}">DUPLICATE TEAM</button><button class="outline del" data-a="delHist" data-v="${i}">DELETE</button></div></div>`; }).join('')
@@ -626,15 +722,15 @@ const A = {
     const old = S(); db.history.unshift(old);
     const next = blankShift(old.crew.slice()); next.team = old.team.slice();
     old.team.forEach(n => storeWorker(n, { shift: W(n).shift }, next));
-    db.current = next; ui.sheet = null; ui.open = null; commit(); toast('NEW SHIFT STARTED');
+    db.current = next; delete db.currentFromHistory; ui.sheet = null; ui.open = null; commit(); toast('NEW SHIFT STARTED');
   },
-  openHist(i) { i = +i; const h = db.history.splice(i, 1)[0]; db.history.unshift(S()); db.current = h; ui.sheet = null; commit(); },
-  dupHist(i) { const h = db.history[+i]; db.history.unshift(S()); const n = blankShift(h.crew.slice()); n.team = h.team.slice(); n.night = JSON.parse(JSON.stringify(h.night)); n.aisles = JSON.parse(JSON.stringify(h.aisles)); n.off = h.off; db.current = n; ui.sheet = null; commit(); },
+  openHist(i) { i = +i; const h = db.history.splice(i, 1)[0]; db.history.unshift(S()); db.current = h; db.currentFromHistory = true; ui.sheet = null; commit(); },
+  dupHist(i) { const h = db.history[+i]; db.history.unshift(S()); const n = blankShift(h.crew.slice()); n.team = h.team.slice(); n.night = JSON.parse(JSON.stringify(h.night)); n.aisles = JSON.parse(JSON.stringify(h.aisles)); n.off = h.off; db.current = n; delete db.currentFromHistory; ui.sheet = null; commit(); },
   delHist(i) { if (confirm('Delete this saved shift? This cannot be undone.')) { db.history.splice(+i, 1); commit(); } },
   tgt(_, el) { db.targets[el.dataset.k] = Math.max(0, target(el.dataset.k) + +el.dataset.v); commit(); },
   export() {
     const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
-    const file = new File([blob], 'night-backup-' + dmy(new Date().toISOString()).replace(/\//g, '-') + '.json', { type: 'application/json' });
+    const file = new File([blob], 'night-backup-' + melbourneDate(Date.now()).report.replaceAll('/', '-') + '.json', { type: 'application/json' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) navigator.share({ files: [file] }).catch(() => {});
     else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
   }
@@ -754,4 +850,14 @@ function applyTheme() {
 }
 mq.addEventListener && mq.addEventListener('change', applyTheme);
 
+function resumeShift() {
+  syncShiftDate();
+  render();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) localStorage.setItem(KEY, JSON.stringify(db));
+  else resumeShift();
+});
+window.addEventListener?.('pageshow', event => { if (event.persisted) resumeShift(); });
+syncShiftDate();
 render();

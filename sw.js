@@ -1,7 +1,10 @@
 // NIGHT service worker: cache the app shell so it works fully offline.
-const CACHE = 'night-v0.2.0-beta.1';
+const CACHE = 'night-v0.2.0-beta.2';
 const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest',
-  'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+  'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
+  'assets/icons/night-deliveries.svg', 'assets/icons/night-night-tasks.svg',
+  'assets/icons/night-aisles-faced.svg', 'assets/icons/night-cleaning.svg',
+  'assets/icons/night-general-checks.svg', 'assets/icons/night-trolley-allocation.svg'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));

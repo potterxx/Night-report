@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" color="#D98A49" fill="currentColor" role="img" aria-label="Trolley allocation">
+  <title>Trolley allocation</title>
+  <g>
+<path d="m6 25 6-8h7l-6 8zM16 25l6-8h7l-6 8zM26 25l6-8h4l6-13h6v3h-4L35 25z"/>
+    <path d="M3 28h40v5H3zM38 25l4-7 2 15h-6z"/>
+    <path fill-rule="evenodd" d="m8 37 5-3 5 3v6l-5 3-5-3zM11 39v2l2 1.2 2-1.2v-2l-2-1.2zM29 37l5-3 5 3v6l-5 3-5-3zM32 39v2l2 1.2 2-1.2v-2l-2-1.2z"/>
+  </g>
+</svg>

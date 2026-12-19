@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0-beta.2](https://github.com/potterxx/Night-report/releases/tag/v0.2.0-beta.2) · 2026-12-20
+
+- Synchronised the active shift date, header, large day display, month, shift code and report to Australia/Melbourne, including offline use. Reopened historical shifts retain their saved dates.
+- Set plain quantity checks to zero by default and left zero-count values blank in reports. Positive counts, equipment targets, status checks and explicit N/A selections retain their existing behaviour.
+- Moved the borderless **+ New Shift** button to the centre of the homepage header.
+- Added six 36 × 36 px Shift Log icons centred against their title and subtitle groups. Subtitles wrap at narrow widths at their existing font size, and the icons render directly from the cached app.
+
 ## [0.2.0-beta.1](https://github.com/potterxx/Night-report/releases/tag/v0.2.0-beta.1) · 2026-12-17
 
 - Added decimal keypad entry for custom trolley counts and FC hours. Totals use exact decimal arithmetic, and saved shifts and reports retain the entered precision. Whole numbers display without a decimal suffix.

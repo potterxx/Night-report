@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" color="#D98A49" fill="currentColor" role="img" aria-label="Deliveries">
+  <title>Deliveries</title>
+  <g>
+<path d="M5 16 12 6h5v4l-9 12H5z"/>
+    <path d="M20 6h16l2 3-5 3H22l-3-3z"/>
+    <circle cx="40" cy="7.5" r="2.5"/>
+    <path fill-rule="evenodd" d="M7 24 18 13l5 4v25H14L7 35zM11 26v3h8v-3z"/>
+    <path fill-rule="evenodd" d="M26 17 32 13l11 11v11l-7 7H26zM30 26v3h8v-3z"/>
+    <path d="m5 35 10 9h-4L5 39zM18 44h16l-2 2H16zM39 41l5-7v3l-5 6z"/>
+  </g>
+</svg>
